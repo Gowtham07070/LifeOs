@@ -87,7 +87,7 @@ internal data class PlotPoint(val label:String,val first:Double,val second:Doubl
     LaunchedEffect(Unit){while(true){pulse++;delay(1000)}}
     val usage=remember(pulse){listOf("ig","yt").map{ReelLocal.count(prefs,it) to ReelLocal.limit(prefs,it)}}
     val goal=goals.firstOrNull()
-    val saved=goal?.let{g->moves.filter{it.goalId==g.id}.sumOf{it.deltaPaise}}?:0
+    val saved=goal?.let{g->moves.filter{it.goalId==g.id}.sumOf{it.deltaPaise}}?:0L
     val today=LocalDate.now()
     val focusMinutes=sessions.filter{it.finishedAt!=null&&Instant.ofEpochMilli(it.startedAt).atZone(ZoneId.systemDefault()).toLocalDate()==today}.sumOf{((it.finishedAt?:it.startedAt)-it.startedAt).coerceAtLeast(0)/60000}
     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -95,12 +95,12 @@ internal data class PlotPoint(val label:String,val first:Double,val second:Doubl
         OutlinedButton(onClick=onTask){Text("New task")}
     }
     val metrics=listOf("Tasks" to (tasks.count{it.done}.toString()+" / "+tasks.size),"Reels" to (usage[0].first.toString()+" / "+usage[0].second),"Shorts" to (usage[1].first.toString()+" / "+usage[1].second),"Focus today" to (focusMinutes.toString()+" min"))
-    metrics.chunked(2).forEach{row->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){row.forEach{(name,value)->Card(Modifier.weight(1f),onClick=if(name=="Tasks")onTask else onFocus){Column(Modifier.padding(12.dp)){Text(name,style=MaterialTheme.typography.labelMedium);Text(value,style=MaterialTheme.typography.titleMedium)}}}}}
+    metrics.chunked(2).forEach{row->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){row.forEach{(name,value)->Card(modifier=Modifier.weight(1f),onClick=if(name=="Tasks")onTask else onFocus){Column(Modifier.padding(12.dp)){Text(name,style=MaterialTheme.typography.labelMedium);Text(value,style=MaterialTheme.typography.titleMedium)}}}}}
     val history=remember(entries){runCatching{(5 downTo 0).map{offset->val mo=YearMonth.now().minusMonths(offset.toLong());val r=FinanceReport.monthly(entries.map{ReportEntry(EntryKind.valueOf(it.kind),it.amountPaise,it.category,it.createdAt)},mo,ZoneId.systemDefault());PlotPoint(mo.month.name.take(3),r.income/100.0,r.expenses/100.0)}}.getOrDefault(emptyList())}
     TrendChart("Cash flow",history,"Income","Expenses",format={Money.display((it*100).toLong())})
     TextButton(onClick=onReports){Text("View financial reports")}
     Text("Savings goal",style=MaterialTheme.typography.titleLarge)
-    Card(Modifier.fillMaxWidth(),onClick=onPlanning){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    Card(modifier=Modifier.fillMaxWidth(),onClick=onPlanning){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         if(goal==null)Text("Create your first savings goal") else{Text(goal.name,style=MaterialTheme.typography.titleMedium);Text(Money.display(saved)+" of "+Money.display(goal.targetPaise));LinearProgressIndicator(progress={(saved.toDouble()/goal.targetPaise.coerceAtLeast(1)).toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())}
     }}
     Text("Recent transactions",style=MaterialTheme.typography.titleLarge)

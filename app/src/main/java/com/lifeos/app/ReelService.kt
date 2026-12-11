@@ -72,7 +72,7 @@ class ReelService:AccessibilityService(){
         repeat(8){
             val n=node?:return ""
             val id=n.viewIdResourceName
-            if(id!=null&&ShortVideoQuota.viewer(pkg,listOf(id)))return id
+            if(id!=null&&ReelHeuristics.isSupportedMarker(pkg,listOf(id)))return id
             node=n.parent
         }
         return ""

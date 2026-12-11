@@ -20,7 +20,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 private data class UsageLine(val name:String,val millis:Long)
-private data class UsageReport(val granted:Boolean,val entries:List<UsageLine>)
+private data class UsageReport(val granted:Boolean,val entries:List<UsageLine>,val week:List<PlotPoint> = emptyList())
 private fun usageReport(context:Context):UsageReport {
     val ops=context.getSystemService(AppOpsManager::class.java)
     val permitted=ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS,Process.myUid(),context.packageName)==AppOpsManager.MODE_ALLOWED
@@ -30,7 +30,15 @@ private fun usageReport(context:Context):UsageReport {
     val now=System.currentTimeMillis()
     val tracked=mapOf("com.instagram.android" to "Instagram","com.google.android.youtube" to "YouTube","com.facebook.katana" to "Facebook","com.snapchat.android" to "Snapchat","com.zhiliaoapp.musically" to "TikTok")
     val rows=manager.queryAndAggregateUsageStats(begin,now)
-    return UsageReport(true,tracked.map{(pkg,label)->UsageLine(label,rows[pkg]?.totalTimeInForeground?.coerceAtLeast(0)?:0L)}.sortedByDescending{it.millis})
+    val zone=ZoneId.systemDefault()
+    val week=(6 downTo 0).map{offset->
+        val day=LocalDate.now().minusDays(offset.toLong())
+        val start=day.atStartOfDay(zone).toInstant().toEpochMilli()
+        val end=minOf(now,day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+        val stats=if(end>start)manager.queryAndAggregateUsageStats(start,end) else emptyMap()
+        PlotPoint(day.dayOfWeek.name.take(3),tracked.keys.sumOf{stats[it]?.totalTimeInForeground?.coerceAtLeast(0)?:0L}/60000.0)
+    }
+    return UsageReport(true,tracked.map{(pkg,label)->UsageLine(label,rows[pkg]?.totalTimeInForeground?.coerceAtLeast(0)?:0L)}.sortedByDescending{it.millis},week)
 }
 
 @Composable internal fun FocusScreen(repo:LifeRepository){
@@ -93,10 +101,10 @@ private fun usageReport(context:Context):UsageReport {
             val current=report
             if(current==null)Text("Refresh to load statistics.")
             else if(!current.granted)Text("Usage access is disabled. Enable it in Android settings, then refresh.")
-            else current.entries.forEach{line->
+            else {TrendChart("Weekly social app time",current.week,"Minutes",line=true,format={it.toLong().toString()+" min"});current.entries.forEach{line->
                 val mins=line.millis/60000
                 Card(Modifier.fillMaxWidth()){Row(Modifier.padding(14.dp)){Text(line.name,Modifier.weight(1f));Text("${mins/60}h ${mins%60}m")}}
-            }
+            }}
         }
         if(section==2)ReelScreen()
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
