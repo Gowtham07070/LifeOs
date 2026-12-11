@@ -55,8 +55,8 @@ import java.io.ByteArrayOutputStream
         Text("Save a password-encrypted snapshot to local storage or a document provider such as Google Drive. Keep the recovery password separately; LifeOS cannot recover it.",style=MaterialTheme.typography.bodySmall)
         OutlinedTextField(password,{password=it},label={Text("Recovery password (12+ characters)")},visualTransformation=PasswordVisualTransformation(),singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
         OutlinedTextField(confirmation,{confirmation=it},label={Text("Confirm password for export")},visualTransformation=PasswordVisualTransformation(),singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
-        Button(enabled=!busy&&password.length in 12..256&&password==confirmation,onClick={create.launch("LifeOS-vault.lifeos")}){Text("Export encrypted backup")}
-        OutlinedButton(enabled=!busy&&password.length in 12..256,onClick={restoreConfirm=true}){Text("Restore into empty vault")}
+        StudioButton(enabled=!busy&&password.length in 12..256&&password==confirmation,onClick={create.launch("LifeOS-vault.lifeos")}){Text("Export encrypted backup")}
+        StudioSecondary(enabled=!busy&&password.length in 12..256,onClick={restoreConfirm=true}){Text("Restore into empty vault")}
         Text("Includes local database records, not Android permissions, theme or scrolling preferences. No automatic cloud synchronization.",style=MaterialTheme.typography.bodySmall)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(message.isNotBlank())Text(message)

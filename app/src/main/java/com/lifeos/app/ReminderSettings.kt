@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
         Text("A private generic reminder for due tasks, bills or unfinished habits. Android may delay delivery.",style=MaterialTheme.typography.bodySmall)
         Switch(checked=enabled,onCheckedChange={enabled=it;DailyReminder.schedule(context,it);if(it&&Build.VERSION.SDK_INT>=33)request.launch(Manifest.permission.POST_NOTIFICATIONS)})
         OutlinedTextField(hour,{hour=it},label={Text("Earliest hour (0–23)")},singleLine=true,modifier=Modifier.fillMaxWidth())
-        Button(onClick={val h=hour.toIntOrNull();if(h==null||h !in 0..23)error="Enter an hour from 0 to 23" else{prefs.edit().putInt("hour",h).apply();error="Saved"}}){Text("Save reminder time")}
+        StudioButton(onClick={val h=hour.toIntOrNull();if(h==null||h !in 0..23)error="Enter an hour from 0 to 23" else{prefs.edit().putInt("hour",h).apply();error="Saved"}}){Text("Save reminder time")}
         if(error.isNotBlank())Text(error)
     }
 }

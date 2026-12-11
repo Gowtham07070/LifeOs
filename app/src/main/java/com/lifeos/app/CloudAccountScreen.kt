@@ -44,7 +44,7 @@ private fun webClientId(context: Context):String? {
         if(auth==null || client==null){
             Text("Cloud configuration unavailable. This build works offline. A registered signing certificate and updated Firebase configuration are required for Google sign-in.")
         }else if(user==null){
-            Button(enabled=!busy,onClick={
+            StudioButton(enabled=!busy,onClick={
                 if(!busy){busy=true;error="";scope.launch{
                     try{
                         val manager=CredentialManager.create(context)
@@ -59,7 +59,7 @@ private fun webClientId(context: Context):String? {
         }else{
             Text(user?.email?:"Google account connected")
             Text("Shared tasks are available after the server rules are deployed. Encrypted cloud backup is separately opt-in.",style=MaterialTheme.typography.bodySmall)
-            OutlinedButton(enabled=!busy,onClick={busy=true;error="";scope.launch{
+            StudioSecondary(enabled=!busy,onClick={busy=true;error="";scope.launch{
                 try{CloudVault(context.applicationContext).disable();auth.signOut();CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())}
                 catch(e:CancellationException){throw e}catch(_:Exception){error="Account signed out locally; credential cleanup may need retry."}finally{busy=false}
             }}){Text("Sign out")}

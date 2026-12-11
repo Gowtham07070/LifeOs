@@ -17,7 +17,7 @@ import kotlinx.coroutines.CancellationException
 @Composable internal fun AccountPicker(label: String, accounts: List<Account>, selected: String?, allowUnassigned: Boolean, enabled: Boolean, onSelect: (String?) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick={open=true},enabled=enabled && (accounts.isNotEmpty() || allowUnassigned)){
+        StudioSecondary(onClick={open=true},enabled=enabled && (accounts.isNotEmpty() || allowUnassigned)){
             Text(label+": "+(accounts.firstOrNull{it.id==selected}?.name ?: if(allowUnassigned) "Unassigned" else "Choose account"))
         }
         DropdownMenu(expanded=open,onDismissRequest={open=false}){
@@ -48,33 +48,39 @@ import kotlinx.coroutines.CancellationException
             dismissButton={TextButton(enabled=!busy,onClick={delete=null}){Text("Cancel")}})
     }
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Text("Accounts",style=MaterialTheme.typography.headlineSmall)
+        StudioSection("Your accounts")
         Text("Estimated balances from your entries. No connection to banks.",style=MaterialTheme.typography.bodySmall)
-        accounts.forEach{a->
-            val balance=runCatching{AccountMath.balance(a.id,a.openingPaise,entries.map{AccountMovement(it.accountId,EntryKind.valueOf(it.kind),it.amountPaise)},transfers.map{AccountTransfer(it.fromId,it.toId,it.amountPaise)})}.getOrNull()
-            Card(Modifier.fillMaxWidth()){
-                Column(Modifier.padding(14.dp)){
-                    Text(a.name,style=MaterialTheme.typography.titleMedium)
-                    Text(a.type+" · "+(balance?.let{Money.display(it)}?:"Review balance"))
-                }
+        StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(horizontal=14.dp,vertical=5.dp)){
+            if(accounts.isEmpty())Text("No accounts yet.",style=MaterialTheme.typography.bodySmall,modifier=Modifier.padding(vertical=9.dp))
+            accounts.forEachIndexed{i,a->
+                val balance=runCatching{AccountMath.balance(a.id,a.openingPaise,entries.map{AccountMovement(it.accountId,EntryKind.valueOf(it.kind),it.amountPaise)},transfers.map{AccountTransfer(it.fromId,it.toId,it.amountPaise)})}.getOrNull()
+                if(i>0)HorizontalDivider(color=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.15f))
+                StudioRow(a.name,a.type,balance?.let{Money.display(it)}?:"Review balance")
             }
-        }
+        }}
+        var showAdd by remember{mutableStateOf(false)}
+        var showTransfer by remember{mutableStateOf(false)}
+        StudioButton(onClick={showAdd=!showAdd}){Text(if(showAdd)"Close account form" else "+ Add account")}
+        if(showAdd){
         Text("Add account",style=MaterialTheme.typography.titleLarge)
         OutlinedTextField(name,{name=it},label={Text("Account nickname")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){listOf("Bank","Cash","Wallet").forEach{t->FilterChip(selected=type==t,onClick={type=t},enabled=!busy,label={Text(t)})}}
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){listOf("Bank","Cash","Wallet").forEach{t->StudioChip(selected=type==t,onClick={type=t},enabled=!busy,label={Text(t)})}}
         OutlinedTextField(opening,{opening=it},label={Text("Opening balance (₹, optional)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Text),enabled=!busy,modifier=Modifier.fillMaxWidth())
-        Button(onClick={submit{repo.addAccount(name,type,opening);name="";opening=""}},enabled=!busy && name.isNotBlank()){Text("Create account")}
-        HorizontalDivider()
+        StudioButton(onClick={submit{repo.addAccount(name,type,opening);name="";opening=""}},enabled=!busy && name.isNotBlank()){Text("Create account")}
+        }
+        StudioSecondary(onClick={showTransfer=!showTransfer}){Text(if(showTransfer)"Close transfer form" else "Record account transfer")}
+        if(showTransfer){
         Text("Record account transfer",style=MaterialTheme.typography.titleLarge)
         Text("Transfers move money between your accounts and do not count as income or spending.",style=MaterialTheme.typography.bodySmall)
         AccountPicker("From",accounts,from,false,!busy){from=it;if(to==it)to=null}
         AccountPicker("To",accounts.filter{it.id!=from},to,false,!busy){to=it}
         OutlinedTextField(amount,{amount=it},label={Text("Amount (₹)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),enabled=!busy,modifier=Modifier.fillMaxWidth())
-        Button(enabled=!busy && from!=null && to!=null && from!=to && amount.isNotBlank(),onClick={val f=from;val t=to;if(f!=null && t!=null)submit{repo.addTransfer(f,t,amount);amount=""}}){Text("Record transfer")}
+        StudioButton(enabled=!busy && from!=null && to!=null && from!=to && amount.isNotBlank(),onClick={val f=from;val t=to;if(f!=null && t!=null)submit{repo.addTransfer(f,t,amount);amount=""}}){Text("Record transfer")}
+        }
         if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
         Text("Transfer history",style=MaterialTheme.typography.titleMedium)
         transfers.forEach{t->
-            Card(Modifier.fillMaxWidth()){
+            StudioCard(Modifier.fillMaxWidth()){
                 Column(Modifier.padding(12.dp)){
                     Text((accounts.firstOrNull{it.id==t.fromId}?.name?:"Account")+" → "+(accounts.firstOrNull{it.id==t.toId}?.name?:"Account"))
                     Text(Money.display(t.amountPaise))

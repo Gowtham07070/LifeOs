@@ -39,17 +39,17 @@ import kotlinx.coroutines.CancellationException
     val zone=ZoneId.systemDefault()
     fun submit(block:suspend()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:CancellationException){throw e}catch(_:Exception){error="Unable to save. Check the amount or available allocation."}finally{busy=false}}}
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Text("Financial planning",style=MaterialTheme.typography.headlineSmall)
+        StudioSection("Financial planning")
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            FilterChip(selected=section==0,onClick={section=0;error=""},enabled=!busy,label={Text("Savings goals")})
-            FilterChip(selected=section==1,onClick={section=1;error=""},enabled=!busy,label={Text("Budgets")})
+            StudioChip(selected=section==0,onClick={section=0;error=""},enabled=!busy,label={Text("Savings goals")})
+            StudioChip(selected=section==1,onClick={section=1;error=""},enabled=!busy,label={Text("Budgets")})
         }
         if(section==0){
             Text("Savings allocations track money set aside. They do not initiate a transfer or change your recorded bank balance.",style=MaterialTheme.typography.bodySmall)
             goals.forEach{goal->
                 val saved=runCatching{PlanningMath.saved(moves.filter{it.goalId==goal.id}.map{it.deltaPaise})}.getOrNull()
-                Card(Modifier.fillMaxWidth()){
-                    Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                StudioCard(Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                         Text(goal.name,style=MaterialTheme.typography.titleMedium)
                         Text((saved?.let{Money.display(it)}?:"Review amount")+" / "+Money.display(goal.targetPaise))
                         if(saved!=null && saved>=0){
@@ -63,32 +63,32 @@ import kotlinx.coroutines.CancellationException
             Text("New savings goal",style=MaterialTheme.typography.titleLarge)
             OutlinedTextField(goalName,{goalName=it},label={Text("Goal name")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
             OutlinedTextField(target,{target=it},label={Text("Target (₹)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),enabled=!busy,modifier=Modifier.fillMaxWidth())
-            Button(onClick={submit{repo.addGoal(goalName,target);goalName="";target=""}},enabled=!busy && goalName.isNotBlank() && target.isNotBlank()){Text("Create goal")}
+            StudioButton(onClick={submit{repo.addGoal(goalName,target);goalName="";target=""}},enabled=!busy && goalName.isNotBlank() && target.isNotBlank()){Text("Create goal")}
             HorizontalDivider()
             Text("Record savings allocation",style=MaterialTheme.typography.titleMedium)
             Box{
-                OutlinedButton(onClick={goalMenu=true},enabled=!busy && goals.isNotEmpty()){Text(goals.firstOrNull{it.id==allocationGoal}?.name?:"Select goal")}
+                StudioSecondary(onClick={goalMenu=true},enabled=!busy && goals.isNotEmpty()){Text(goals.firstOrNull{it.id==allocationGoal}?.name?:"Select goal")}
                 DropdownMenu(expanded=goalMenu,onDismissRequest={goalMenu=false}){goals.forEach{g->DropdownMenuItem(text={Text(g.name)},onClick={allocationGoal=g.id;goalMenu=false})}}
             }
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                FilterChip(selected=!withdrawal,onClick={withdrawal=false},enabled=!busy,label={Text("Set aside")})
-                FilterChip(selected=withdrawal,onClick={withdrawal=true},enabled=!busy,label={Text("Withdraw")})
+                StudioChip(selected=!withdrawal,onClick={withdrawal=false},enabled=!busy,label={Text("Set aside")})
+                StudioChip(selected=withdrawal,onClick={withdrawal=true},enabled=!busy,label={Text("Withdraw")})
             }
             OutlinedTextField(allocation,{allocation=it},label={Text("Amount (₹)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),enabled=!busy,modifier=Modifier.fillMaxWidth())
-            Button(onClick={allocationGoal?.let{g->submit{repo.allocateSavings(g,allocation,withdrawal);allocation=""}}},enabled=!busy && allocationGoal!=null && allocation.isNotBlank()){Text("Save allocation")}
+            StudioButton(onClick={allocationGoal?.let{g->submit{repo.allocateSavings(g,allocation,withdrawal);allocation=""}}},enabled=!busy && allocationGoal!=null && allocation.isNotBlank()){Text("Save allocation")}
             Text("Recent allocations",style=MaterialTheme.typography.titleMedium)
             moves.take(20).forEach{m->Text((goals.firstOrNull{it.id==m.goalId}?.name?:"Goal")+" · "+Money.display(m.deltaPaise))}
         } else {
             Text("Monthly category budgets",style=MaterialTheme.typography.titleLarge)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                OutlinedButton(onClick={month=month.minusMonths(1)},enabled=!busy){Text("Previous")}
+                StudioSecondary(onClick={month=month.minusMonths(1)},enabled=!busy){Text("Previous")}
                 Text(month.toString(),modifier=Modifier.padding(top=12.dp))
-                OutlinedButton(onClick={month=month.plusMonths(1)},enabled=!busy){Text("Next")}
+                StudioSecondary(onClick={month=month.plusMonths(1)},enabled=!busy){Text("Next")}
             }
             val monthly=entries.filter{it.kind=="EXPENSE" && YearMonth.from(Instant.ofEpochMilli(it.createdAt).atZone(zone))==month}
             budgets.filter{it.month==month.toString()}.forEach{budget->
                 val spent=runCatching{monthly.filter{it.category==budget.category}.fold(0L){a,e->Math.addExact(a,e.amountPaise)}}.getOrNull()
-                Card(Modifier.fillMaxWidth()){
+                StudioCard(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                         Text(budget.category,style=MaterialTheme.typography.titleMedium)
                         Text((spent?.let{Money.display(it)}?:"Review amount")+" / "+Money.display(budget.limitPaise))
@@ -103,11 +103,11 @@ import kotlinx.coroutines.CancellationException
             }
             Text("Set or update a category limit",style=MaterialTheme.typography.titleMedium)
             Box{
-                OutlinedButton(onClick={menu=true},enabled=!busy){Text(category)}
+                StudioSecondary(onClick={menu=true},enabled=!busy){Text(category)}
                 DropdownMenu(expanded=menu,onDismissRequest={menu=false}){PlanningMath.expenseCategories.forEach{c->DropdownMenuItem(text={Text(c)},onClick={category=c;menu=false})}}
             }
             OutlinedTextField(limit,{limit=it},label={Text("Monthly limit (₹)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),enabled=!busy,modifier=Modifier.fillMaxWidth())
-            Button(onClick={submit{repo.setBudget(month.toString(),category,limit);limit=""}},enabled=!busy && limit.isNotBlank()){Text("Save budget")}
+            StudioButton(onClick={submit{repo.setBudget(month.toString(),category,limit);limit=""}},enabled=!busy && limit.isNotBlank()){Text("Save budget")}
             Text("Budgets use the transaction date and your phone's current time zone. Transfers and savings allocations are excluded.",style=MaterialTheme.typography.bodySmall)
         }
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)

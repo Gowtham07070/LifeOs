@@ -47,30 +47,30 @@ import kotlinx.coroutines.*
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Shared companies",style=MaterialTheme.typography.headlineSmall)
         Text("Online member-consented expense ledger. Private ledger and local company drafts are never copied here. Create your public nickname in Shared tasks first.",style=MaterialTheme.typography.bodySmall)
-        OutlinedButton(enabled=!busy,onClick={submit{reload()}}){Text("Refresh")}
+        StudioSecondary(enabled=!busy,onClick={submit{reload()}}){Text("Refresh")}
         OutlinedTextField(name,{name=it},label={Text("Company name")},modifier=Modifier.fillMaxWidth())
-        Button(enabled=!busy&&name.isNotBlank(),onClick={submit{repo.create(name);name="";reload()}}){Text("Create shared company")}
-        invitations.filter{it.status=="PENDING"||it.status=="ACCEPTED"}.forEach{m->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+        StudioButton(enabled=!busy&&name.isNotBlank(),onClick={submit{repo.create(name);name="";reload()}}){Text("Create shared company")}
+        invitations.filter{it.status=="PENDING"||it.status=="ACCEPTED"}.forEach{m->StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
             Text("Company "+m.companyId);Text(m.status)
             if(m.status=="PENDING"){FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){TextButton(enabled=!busy,onClick={submit{repo.respond(m,"ACCEPTED");reload()}}){Text("Accept invitation")};TextButton(enabled=!busy,onClick={submit{repo.respond(m,"DECLINED");reload()}}){Text("Decline")}}}
             else TextButton(enabled=!busy,onClick={submit{repo.respond(m,"REVOKED");reload()}}){Text("Leave")}
         }}}
         var menu by remember{mutableStateOf(false)}
-        Box{OutlinedButton(enabled=!busy&&companies.isNotEmpty(),onClick={menu=true}){Text(c?.name?:"Select company")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){companies.forEach{w->DropdownMenuItem(text={Text(w.name)},onClick={menu=false;selected=w.id;expenses=emptyList();members=emptyList();split=null;repay=null;submit{reload()}})}}}
+        Box{StudioSecondary(enabled=!busy&&companies.isNotEmpty(),onClick={menu=true}){Text(c?.name?:"Select company")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){companies.forEach{w->DropdownMenuItem(text={Text(w.name)},onClick={menu=false;selected=w.id;expenses=emptyList();members=emptyList();split=null;repay=null;submit{reload()}})}}}
         c?.let{w->
             Text(w.name,style=MaterialTheme.typography.titleLarge)
             if(w.owner==uid){
                 Text("Invite members by their LifeOS code")
                 OutlinedTextField(invite,{invite=it},label={Text("Member code")},modifier=Modifier.fillMaxWidth())
-                Button(enabled=!busy&&invite.isNotBlank(),onClick={submit{repo.invite(w,invite.trim());invite="";reload()}}){Text("Invite")}
+                StudioButton(enabled=!busy&&invite.isNotBlank(),onClick={submit{repo.invite(w,invite.trim());invite="";reload()}}){Text("Invite")}
                 members.forEach{m->Text(m.member+" · "+m.status);if(m.status in listOf("PENDING","ACCEPTED"))TextButton(enabled=!busy,onClick={submit{repo.respond(m,"REVOKED");reload()}}){Text("Revoke access")}}
             }
             HorizontalDivider()
             Text("Record a payment you made",style=MaterialTheme.typography.titleLarge)
             OutlinedTextField(title,{title=it},label={Text("Expense description")},modifier=Modifier.fillMaxWidth())
             OutlinedTextField(amount,{amount=it},label={Text("Amount (₹)")},modifier=Modifier.fillMaxWidth())
-            Button(enabled=!busy&&title.isNotBlank()&&amount.isNotBlank(),onClick={submit{repo.record(w,title,amount);title="";amount="";reload()}}){Text("Record · split later")}
-            expenses.forEach{e->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+            StudioButton(enabled=!busy&&title.isNotBlank()&&amount.isNotBlank(),onClick={submit{repo.record(w,title,amount);title="";amount="";reload()}}){Text("Record · split later")}
+            expenses.forEach{e->StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
                 Text(e.title,style=MaterialTheme.typography.titleMedium);Text(Money.display(e.amount)+" · payer "+(if(e.payer==uid)"you" else e.payer))
                 if(!e.split){Text("Unsplit");if(e.payer==uid)TextButton(enabled=!busy,onClick={split=e;codes=uid;fixed=""}){Text("Allocate shares")}}
                 else e.shares.filter{it.uid!=null}.forEach{s->
@@ -83,13 +83,13 @@ import kotlinx.coroutines.*
                 Text("Up to four accepted member codes, comma-separated. Include yourself if applicable. Leave fixed amounts empty for equal split.")
                 OutlinedTextField(codes,{codes=it},label={Text("Member codes")},modifier=Modifier.fillMaxWidth())
                 OutlinedTextField(fixed,{fixed=it},label={Text("Fixed rupee amounts, comma-separated")},modifier=Modifier.fillMaxWidth())
-                Button(enabled=!busy,onClick={submit{repo.allocate(w,e,codes.split(',').map{it.trim()}.filter{it.isNotEmpty()},fixed.takeIf{it.isNotBlank()}?.split(',')?.map{it.trim()});split=null;reload()}}){Text("Confirm split")}
+                StudioButton(enabled=!busy,onClick={submit{repo.allocate(w,e,codes.split(',').map{it.trim()}.filter{it.isNotEmpty()},fixed.takeIf{it.isNotBlank()}?.split(',')?.map{it.trim()});split=null;reload()}}){Text("Confirm split")}
                 TextButton(onClick={split=null}){Text("Cancel")}
             }
             repay?.let{(e,s)->
                 Text("Confirm money already received (not an actual transfer)")
                 OutlinedTextField(received,{received=it},label={Text("Received amount (₹)")},modifier=Modifier.fillMaxWidth())
-                Button(enabled=!busy&&received.isNotBlank(),onClick={submit{repo.repay(w,e,s,received);repay=null;reload()}}){Text("Save repayment")}
+                StudioButton(enabled=!busy&&received.isNotBlank(),onClick={submit{repo.repay(w,e,s,received);repay=null;reload()}}){Text("Save repayment")}
                 TextButton(onClick={repay=null}){Text("Cancel")}
             }
         }

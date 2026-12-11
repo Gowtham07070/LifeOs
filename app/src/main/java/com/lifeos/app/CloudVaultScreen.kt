@@ -31,12 +31,12 @@ import kotlinx.coroutines.*
         else{
             OutlinedTextField(password,{password=it},label={Text("Recovery password (12+ characters)")},visualTransformation=PasswordVisualTransformation(),enabled=!busy,modifier=Modifier.fillMaxWidth())
             OutlinedTextField(confirmation,{confirmation=it},label={Text("Confirm for automatic backup")},visualTransformation=PasswordVisualTransformation(),enabled=!busy,modifier=Modifier.fillMaxWidth())
-            Button(enabled=!busy&&password.length in 12..256&&password==confirmation,onClick={
+            StudioButton(enabled=!busy&&password.length in 12..256&&password==confirmation,onClick={
                 val secret=password.toCharArray();password="";confirmation="";busy=true
                 scope.launch{try{withContext(Dispatchers.IO){vault.enable(current,secret)};message="Sync scheduled";enabled=true}catch(e:CancellationException){throw e}catch(_:Exception){message="Unable to enable backup. Check the original recovery password and account."}finally{secret.fill(' ');busy=false}}
             }){Text("Enable automatic sync")}
-            if(enabled){OutlinedButton(onClick={vault.schedule();message="Backup requested"}){Text("Sync now")};TextButton(onClick={vault.disable();enabled=false}){Text("Pause automatic sync")}}
-            OutlinedButton(enabled=!busy&&password.length in 12..256,onClick={confirm=true}){Text("Restore cloud snapshot into empty vault")}
+            if(enabled){StudioSecondary(onClick={vault.schedule();message="Backup requested"}){Text("Sync now")};TextButton(onClick={vault.disable();enabled=false}){Text("Pause automatic sync")}}
+            StudioSecondary(enabled=!busy&&password.length in 12..256,onClick={confirm=true}){Text("Restore cloud snapshot into empty vault")}
         }
         if(message.isNotBlank())Text(message)
     }
