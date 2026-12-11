@@ -84,10 +84,7 @@ internal data class PlotPoint(val label:String,val first:Double,val second:Doubl
     val moves by repo.savingsMovements.collectAsStateWithLifecycle(initialValue=emptyList())
     val sessions by repo.focusSessions.collectAsStateWithLifecycle(initialValue=emptyList())
     val context=LocalContext.current
-    val prefs=remember{context.getSharedPreferences(ReelLocal.PREFS,android.content.Context.MODE_PRIVATE)}
-    var pulse by remember{mutableIntStateOf(0)}
-    LaunchedEffect(Unit){while(true){pulse++;delay(1000)}}
-    val usage=remember(pulse){listOf("ig","yt").map{ReelLocal.count(prefs,it) to ReelLocal.limit(prefs,it)}}
+    val usage by rememberTodayUsage()
     val goal=goals.firstOrNull()
     val saved=goal?.let{g->moves.filter{it.goalId==g.id}.sumOf{it.deltaPaise}}?:0L
     val today=LocalDate.now()
@@ -97,8 +94,8 @@ internal data class PlotPoint(val label:String,val first:Double,val second:Doubl
         val stack=maxWidth<290.dp||LocalDensity.current.fontScale>1.3f
         val metrics=listOf(
             Triple("Tasks today",tasks.count{it.done}.toString()+" / "+tasks.size,R.drawable.nav_tasks),
-            Triple("Reels today",usage[0].first.toString()+" / "+usage[0].second,R.drawable.studio_reels),
-            Triple("Shorts today",usage[1].first.toString()+" / "+usage[1].second,R.drawable.studio_reels),
+            Triple("Instagram today",UsageGoals.display(usage?.get("ig")),R.drawable.studio_instagram),
+            Triple("YouTube today",UsageGoals.display(usage?.get("yt")),R.drawable.studio_youtube),
             Triple("Focus time",focusMinutes.toString()+"m",R.drawable.nav_focus)
         )
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -144,7 +141,7 @@ internal data class PlotPoint(val label:String,val first:Double,val second:Doubl
             Spacer(Modifier.height(5.dp))
             Text(name,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value,style=MaterialTheme.typography.headlineSmall)
-            Text(if(name=="Tasks today")"Keep moving" else if(name=="Focus time")"Today" else "Daily limit",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if(name=="Tasks today")"Keep moving" else if(name=="Focus time")"Today" else "App time · estimated",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

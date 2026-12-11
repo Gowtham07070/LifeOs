@@ -50,7 +50,7 @@ class NavigationSmokeTest {
         try{
             context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             assertTrue(device.wait(Until.hasObject(By.text("LifeOS")),20000))
-            val labels=listOf("Add transaction","New task","Tasks today","Reels today","Shorts today","Focus time")
+            val labels=listOf("Add transaction","New task","Tasks today","Instagram today","YouTube today","Focus time")
             val seen=mutableSetOf<String>()
             var compared=0
             repeat(8){
@@ -77,6 +77,32 @@ class NavigationSmokeTest {
         }finally{prefs.edit().putBoolean("v27_completed",previous).commit()}
     }
 
+    @Test fun accessibilityServiceIsNotRegistered(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val services=context.packageManager.getPackageInfo(context.packageName,android.content.pm.PackageManager.GET_SERVICES).services.orEmpty()
+        assertFalse("LifeOS must not register an accessibility service",services.any{it.permission=="android.permission.BIND_ACCESSIBILITY_SERVICE"||it.name.endsWith(".ReelService")})
+        assertTrue("Payment listener must remain",services.any{it.name.endsWith(".PaymentListener")&&it.permission=="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"})
+    }
+
+    @Test fun appUsageGoalsPersistIndependently(){
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs=UsageGoals.prefs(context)
+        val previous=prefs.all.toMap()
+        try{
+            UsageGoals.save(context,UsageGoals.apps[0],25)
+            UsageGoals.save(context,UsageGoals.apps[1],40)
+            assertEquals(25,UsageGoals.minutes(context,UsageGoals.apps[0]))
+            assertEquals(40,UsageGoals.minutes(context,UsageGoals.apps[1]))
+            assertEquals("Unavailable",UsageGoals.display(null))
+            assertEquals("1h 5m",UsageGoals.display(65*60000L))
+            try{UsageGoals.save(context,UsageGoals.apps[0],0);fail("Invalid goal accepted")}catch(_:IllegalArgumentException){}
+        }finally{
+            val editor=prefs.edit().clear()
+            previous.forEach{(k,v)->if(v is Int)editor.putInt(k,v)}
+            editor.commit()
+        }
+    }
+
     @Test fun firstLaunchRequiresPermissionChecklist(){
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val context=instrumentation.targetContext
@@ -89,7 +115,7 @@ class NavigationSmokeTest {
             assertTrue("Required setup is shown",device.wait(Until.hasObject(By.text("Set up LifeOS")),20000))
             val button=device.wait(Until.findObject(By.text("Continue to LifeOS")),10000)
             assertNotNull("Continue must be visible",button)
-            val ready=LifePermissions.payment(context)&&context.getSharedPreferences("payment_detection",android.content.Context.MODE_PRIVATE).getBoolean("enabled",false)&&LifePermissions.reels(context)&&context.getSharedPreferences(ReelLocal.PREFS,android.content.Context.MODE_PRIVATE).getBoolean("enabled",false)&&LifePermissions.usage(context)&&LifePermissions.notifications(context)
+            val ready=LifePermissions.payment(context)&&context.getSharedPreferences("payment_detection",android.content.Context.MODE_PRIVATE).getBoolean("enabled",false)&&LifePermissions.usage(context)&&LifePermissions.notifications(context)
             if(!ready){
                 button.click()
                 device.waitForIdle()

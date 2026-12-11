@@ -72,7 +72,7 @@ private fun usageReport(context:Context):UsageReport {
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             StudioChip(selected=section==0,onClick={section=0},label={Text("Focus timer")})
             StudioChip(selected=section==1,onClick={section=1;refreshUsage()},label={Text("Screen time")})
-            StudioChip(selected=section==2,onClick={section=2},label={Text("Reels")})
+            StudioChip(selected=section==2,onClick={section=2},label={Text("App limits")})
         }
         if(section==0){
             val remaining=active?.let{((it.endsAt-now).coerceAtLeast(0)+999)/1000}?:minutes*60L
@@ -111,7 +111,7 @@ private fun usageReport(context:Context):UsageReport {
                 StudioCard(Modifier.fillMaxWidth()){Row(Modifier.padding(14.dp)){Text(line.name,Modifier.weight(1f));Text("${mins/60}h ${mins%60}m")}}
             }}
         }
-        if(section==2)ReelScreen()
+        if(section==2)UsageGoalsScreen()
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
     }
 }
