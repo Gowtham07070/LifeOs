@@ -7,7 +7,7 @@ plugins {
 android {
     namespace = "com.lifeos.app"
     compileSdk = 35
-    defaultConfig { applicationId = "com.lifeos.app"; minSdk = 29; targetSdk = 35; versionCode = 2; versionName = "0.2.0" }
+    defaultConfig { applicationId = "com.lifeos.app"; minSdk = 29; targetSdk = 35; versionCode = 3; versionName = "0.3.0" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

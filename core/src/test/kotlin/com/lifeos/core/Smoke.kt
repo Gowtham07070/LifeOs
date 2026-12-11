@@ -34,5 +34,10 @@ fun main() {
     test("different amount same reference conflict") { val a = candidate("Paid ₹500 UTR 123456789012"); val b = candidate("Paid ₹600 UTR 123456789012"); check(PaymentDeduplication.assess(b,listOf(a)) == DuplicateDecision.CONFLICT) }
     test("refund not merged with debit") { val a = candidate("Paid ₹500 UTR 123456789012"); val b = candidate("Refunded ₹500 UTR 123456789012"); check(PaymentDeduplication.assess(b,listOf(a)) == DuplicateDecision.NEW_CANDIDATE) }
     test("missing reference never auto-merged") { val a = candidate("Paid ₹500"); check(PaymentDeduplication.assess(a,listOf(a)) == DuplicateDecision.REVIEW_NO_REFERENCE) }
+    test("empty ledger totals") { check(LedgerTotals.summarize(emptyList()) == LedgerSummary(0,0)) }
+    test("exact net") { check(LedgerTotals.summarize(listOf(LedgerAmount(EntryKind.INCOME,10005),LedgerAmount(EntryKind.EXPENSE,2002))).net == 8003L) }
+    test("negative net") { check(LedgerTotals.summarize(listOf(LedgerAmount(EntryKind.EXPENSE,99))).net == -99L) }
+    test("invalid amount") { rejects { LedgerTotals.summarize(listOf(LedgerAmount(EntryKind.INCOME,0))) } }
+    test("overflow") { rejects { LedgerTotals.summarize(listOf(LedgerAmount(EntryKind.INCOME,Long.MAX_VALUE),LedgerAmount(EntryKind.INCOME,1))) } }
     println("$passed tests passed")
 }

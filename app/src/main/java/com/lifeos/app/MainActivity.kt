@@ -25,6 +25,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lifeos.core.Money
+import com.lifeos.core.EntryKind
+import com.lifeos.core.LedgerAmount
+import com.lifeos.core.LedgerTotals
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -266,21 +269,86 @@ class MainActivity : ComponentActivity() {
     val pending by repo.pending.collectAsStateWithLifecycle(initialValue=0)
     var tab by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }; var amount by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
+    var kind by remember { mutableStateOf(EntryKind.EXPENSE) }
+    var category by remember { mutableStateOf("Other") }
+    var filter by remember { mutableStateOf<EntryKind?>(null) }
+    var editing by remember { mutableStateOf<Expense?>(null) }
+    var deleting by remember { mutableStateOf<Expense?>(null) }
+    val totals = remember(expenses) { runCatching { LedgerTotals.summarize(expenses.map { LedgerAmount(EntryKind.valueOf(it.kind),it.amountPaise) }) }.getOrNull() }
+    fun resetEntry() { editing=null; name=""; amount=""; kind=EntryKind.EXPENSE; category="Other" }
     val scope = rememberCoroutineScope()
     fun perform(block: suspend () -> Unit) { scope.launch { busy=true; error=""; try { block() } catch(e:CancellationException){throw e} catch(_:Exception){error="Unable to save. Check input and try again."} finally {busy=false} } }
-    Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; name=""; amount=""; error=""},icon={Text(listOf("⌂","₹","✓","⚙")[i])},label={Text(label)},enabled=!busy) } } }) { padding ->
+    deleting?.let { row ->
+        AlertDialog(onDismissRequest={if(!busy) deleting=null},title={Text("Delete transaction?")},
+            text={Text(row.title+" · "+Money.display(row.amountPaise))},
+            confirmButton={TextButton(enabled=!busy,onClick={perform { repo.removeEntry(row); if(editing?.id==row.id) resetEntry(); deleting=null }}){Text("Delete")}},
+            dismissButton={TextButton(enabled=!busy,onClick={deleting=null}){Text("Cancel")}})
+    }
+    Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); error=""},icon={Text(listOf("⌂","₹","✓","⚙")[i])},label={Text(label)},enabled=!busy) } } }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             item { Spacer(Modifier.height(12.dp)); Text("LifeOS",style=MaterialTheme.typography.headlineLarge); Text("Local mode · $pending queued changes · cloud not connected",style=MaterialTheme.typography.bodySmall) }
             if(tab==3) item { AppearanceSettings(palette, mode, onPalette, onMode) }
-            if(tab==0) item { Card(Modifier.fillMaxWidth()){ Column(Modifier.padding(20.dp)){Text("Recorded expenses",style=MaterialTheme.typography.labelLarge);Text(Money.display(expenses.sumOf{it.amountPaise}),style=MaterialTheme.typography.headlineMedium);Text("${tasks.count{it.done}} / ${tasks.size} tasks complete");Text("Data is saved on this device. Cloud sync is not yet implemented.") } } }
-            if(tab==1 || tab==2) item {
-                Text(if(tab==1) "Add private expense" else "Add private task",style=MaterialTheme.typography.titleLarge)
+            if(tab==0 || tab==1) item {
+                Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer)){
+                    Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        Text("Recorded net income")
+                        Text(totals?.let{Money.display(it.net)}?:"Review totals",style=MaterialTheme.typography.headlineMedium)
+                        Text("Income: "+(totals?.let{Money.display(it.income)}?:"Unavailable"))
+                        Text("Expenses: "+(totals?.let{Money.display(it.expenses)}?:"Unavailable"))
+                        Text("All recorded transactions · not a verified bank balance",style=MaterialTheme.typography.bodySmall)
+                        if(tab==0) Text("${tasks.count{it.done}} / ${tasks.size} tasks complete")
+                    }
+                }
+            }
+            if(tab==1) item {
+                Text(if(editing==null) "New private transaction" else "Edit transaction",style=MaterialTheme.typography.titleLarge)
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    EntryKind.entries.forEach { option ->
+                        FilterChip(selected=kind==option,onClick={kind=option;category="Other"},enabled=!busy,label={Text(if(option==EntryKind.INCOME)"Income" else "Expense")})
+                    }
+                }
                 OutlinedTextField(name,{name=it},label={Text("Title")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
-                if(tab==1) OutlinedTextField(amount,{amount=it},label={Text("Amount (₹)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
-                Button(onClick={perform { if(tab==1) repo.addExpense(name,amount) else repo.addTask(name); name="";amount="" }},enabled=!busy && name.isNotBlank() && (tab!=1 || amount.isNotBlank())){ Text("Save locally") }
+                OutlinedTextField(amount,{amount=it},label={Text("Amount (₹)")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
+                var expanded by remember { mutableStateOf(false) }
+                val categories=if(kind==EntryKind.INCOME) listOf("Salary","Freelance","Gift","Other") else listOf("Food","Transport","Shopping","Rent","Bills","Health","Education","Other")
+                Box {
+                    OutlinedButton(onClick={expanded=true},enabled=!busy){Text("Category: "+category)}
+                    DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
+                        categories.forEach { option -> DropdownMenuItem(text={Text(option)},onClick={category=option;expanded=false}) }
+                    }
+                }
+                Row {
+                    Button(onClick={perform { repo.saveEntry(editing,name,amount,kind,category); resetEntry() }},enabled=!busy && name.isNotBlank() && amount.isNotBlank()){Text("Save locally")}
+                    if(editing!=null) TextButton(onClick={resetEntry()},enabled=!busy){Text("Cancel")}
+                }
+                if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
+                Text("Transactions",style=MaterialTheme.typography.titleLarge)
+                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    listOf(null,EntryKind.INCOME,EntryKind.EXPENSE).forEach { option ->
+                        FilterChip(selected=filter==option,onClick={filter=option},label={Text(when(option){null->"All";EntryKind.INCOME->"Income";EntryKind.EXPENSE->"Expenses"})})
+                    }
+                }
+            }
+            if(tab==2) item {
+                Text("Add private task",style=MaterialTheme.typography.titleLarge)
+                OutlinedTextField(name,{name=it},label={Text("Title")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
+                Button(onClick={perform{repo.addTask(name);name=""}},enabled=!busy && name.isNotBlank()){Text("Save locally")}
                 if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
             }
-            if(tab==1) items(expenses,key={it.id}) { e -> Card(Modifier.fillMaxWidth()){Row(Modifier.padding(16.dp)){Text(e.title,Modifier.weight(1f));Text(Money.display(e.amountPaise))}} }
+            if(tab==1) items(expenses.filter{filter==null || it.kind==filter?.name},key={it.id}) { e ->
+                Card(Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(16.dp)){
+                        Row(verticalAlignment=Alignment.CenterVertically){
+                            Column(Modifier.weight(1f)){Text(e.title);Text(e.category+" · "+(if(e.kind=="INCOME")"Income" else "Expense"),style=MaterialTheme.typography.bodySmall)}
+                            Text((if(e.kind=="INCOME")"+" else "−")+Money.display(e.amountPaise))
+                        }
+                        Row {
+                            TextButton(enabled=!busy,onClick={editing=e;name=e.title;amount=java.math.BigDecimal.valueOf(e.amountPaise,2).toPlainString();kind=EntryKind.valueOf(e.kind);category=e.category;error=""}){Text("Edit")}
+                            TextButton(enabled=!busy,onClick={deleting=e}){Text("Delete")}
+                        }
+                    }
+                }
+            }
             if(tab==2) items(tasks,key={it.id}) { task -> Card(Modifier.fillMaxWidth()){Row(Modifier.padding(12.dp)){Checkbox(task.done,{done -> perform{repo.setTask(task,done)}},enabled=!busy);Text(task.title,Modifier.padding(top=12.dp))}} }
             item { Spacer(Modifier.height(20.dp)) }
         }

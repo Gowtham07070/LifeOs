@@ -6,7 +6,7 @@ class LifeOSApplication : Application() {
     val database: LifeDatabase by lazy {
         System.loadLibrary("sqlcipher")
         Room.databaseBuilder(this, LifeDatabase::class.java, "lifeos.db")
-            .openHelperFactory(SupportOpenHelperFactory(LocalKey.load(this))).build().also { it.openHelper.writableDatabase }
+            .openHelperFactory(SupportOpenHelperFactory(LocalKey.load(this))).addMigrations(MIGRATION_1_2).build().also { it.openHelper.writableDatabase }
     }
     val repository by lazy { LifeRepository(database) }
 }
