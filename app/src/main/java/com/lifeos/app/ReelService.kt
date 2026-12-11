@@ -11,6 +11,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.lifeos.core.ReelHeuristics
+import com.lifeos.core.FocusSchedule
+import java.time.LocalTime
 import java.time.LocalDate
 
 internal object ReelLocal {
@@ -20,6 +22,8 @@ internal object ReelLocal {
 }
 class ReelService:AccessibilityService(){
     private var overlay:View?=null
+    private var counter:TextView?=null
+    private var lastExit=-1L
     private var lastElapsed=-1L
     private var lastPackage=""
     private var lastMarker=""
@@ -30,10 +34,23 @@ class ReelService:AccessibilityService(){
     override fun onAccessibilityEvent(event:AccessibilityEvent?){
         if(event==null)return
         val pkg=event.packageName?.toString()?:return
-        if(pkg==packageName)return
-        if(!prefs.getBoolean("enabled",false)){hide();return}
+        if(pkg==packageName){hideCounter();return}
+        if(!prefs.getBoolean("enabled",false)){hide();hideCounter();return}
+        if(pkg !in ReelHeuristics.packages){hide();hideCounter();lastIndex=-1;lastMarker="";lastPackage="";return}
+        val clock=LocalTime.now()
+        val nowElapsed=SystemClock.elapsedRealtime()
+        val scheduled=prefs.getBoolean("schedule",false) &&
+            runCatching{FocusSchedule.active(clock.hour*60+clock.minute,prefs.getInt("start",540),prefs.getInt("end",1020))}.getOrDefault(false)
+        if(scheduled && (event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED)){
+            hide();hideCounter()
+            if(lastExit<0 || nowElapsed-lastExit>=1500){
+                lastExit=nowElapsed
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+            return
+        }
         if(event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED){
-            if(pkg!=lastPackage){hide();lastIndex=-1;lastMarker="";lastPackage=""}
+            if(pkg!=lastPackage){hide();hideCounter();lastIndex=-1;lastMarker="";lastPackage=""}
             return
         }
         if(event.eventType!=AccessibilityEvent.TYPE_VIEW_SCROLLED || pkg !in ReelHeuristics.packages)return
@@ -54,7 +71,10 @@ class ReelService:AccessibilityService(){
         lastElapsed=now;lastPackage=pkg;lastMarker=marker;lastIndex=index
         val count=(ReelLocal.count(prefs)+1).coerceAtMost(1000000)
         prefs.edit().putString("date",ReelLocal.today()).putInt("count",count).apply()
-        if(prefs.getBoolean("interrupt",false) && count>=prefs.getInt("limit",50) && now>=snoozeUntil)show(count)
+        if(prefs.getBoolean("floating",false))showCounter(count) else hideCounter()
+        if(prefs.getBoolean("interrupt",false) && count>=prefs.getInt("limit",50) && now>=snoozeUntil){
+            if(prefs.getBoolean("hard_limit",false)){hide();hideCounter();performGlobalAction(GLOBAL_ACTION_HOME)} else show(count)
+        }
     }
     private fun show(count:Int){
         if(overlay!=null)return
@@ -69,8 +89,20 @@ class ReelService:AccessibilityService(){
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.CENTER}
         try{windows.addView(layout,params);overlay=layout}catch(_:Exception){overlay=null}
     }
+    private fun showCounter(count:Int){
+        val label="$count / "+prefs.getInt("limit",50)+" reels~"
+        counter?.let{it.text=label;return}
+        val view=TextView(this).apply{
+            text=label;textSize=13f;setTextColor(Color.WHITE);setPadding(20,12,20,12)
+            background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.rgb(49,39,77));cornerRadius=30f}
+        }
+        val params=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.END;x=16;y=100}
+        try{windows.addView(view,params);counter=view}catch(_:Exception){counter=null}
+    }
+    private fun hideCounter(){counter?.let{try{windows.removeView(it)}catch(_:Exception){}};counter=null}
     private fun hide(){overlay?.let{try{windows.removeView(it)}catch(_:Exception){}};overlay=null}
-    override fun onInterrupt(){hide()}
-    override fun onUnbind(intent:android.content.Intent?):Boolean{hide();return super.onUnbind(intent)}
-    override fun onDestroy(){hide();super.onDestroy()}
+    override fun onInterrupt(){hide();hideCounter()}
+    override fun onUnbind(intent:android.content.Intent?):Boolean{hide();hideCounter();return super.onUnbind(intent)}
+    override fun onDestroy(){hide();hideCounter();super.onDestroy()}
 }

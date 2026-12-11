@@ -73,5 +73,7 @@ fun main() {
         val report=FinanceReport.monthly(rows,month,zone)
         check(report.net==8000L&&report.categories==mapOf("Food" to 2000L))
     }
+    test("focus schedule overnight") {check(FocusSchedule.active(60,1320,420));check(!FocusSchedule.active(800,1320,420));check(!FocusSchedule.active(420,1320,420))}
+    test("focus schedule validation") {check(FocusSchedule.parse("09:30")==570);rejects{FocusSchedule.parse("24:00")};rejects{FocusSchedule.active(0,0,0)}}
     println("$passed tests passed")
 }
