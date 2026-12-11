@@ -67,7 +67,7 @@ private fun usageReport(context:Context):UsageReport {
             FilterChip(selected=section==2,onClick={section=2},label={Text("Reels")})
         }
         if(section==0){
-            Text("Offline sessions. App blocking and background reminders are not enabled yet.",style=MaterialTheme.typography.bodySmall)
+            Text("Private focus sessions.",style=MaterialTheme.typography.bodySmall)
             if(active!=null){
                 val remaining=((active.endsAt-now).coerceAtLeast(0)+999)/1000
                 Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer)){Column(Modifier.padding(20.dp)){
@@ -82,6 +82,7 @@ private fun usageReport(context:Context):UsageReport {
                 Box{OutlinedButton(onClick={menu=true}){Text(tasks.firstOrNull{it.id==taskId}?.title?:"No linked task")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){DropdownMenuItem(text={Text("No linked task")},onClick={taskId=null;menu=false});tasks.filter{!it.done}.forEach{t->DropdownMenuItem(text={Text(t.title)},onClick={taskId=t.id;menu=false})}}}
                 Button(enabled=!busy,onClick={submit{now=System.currentTimeMillis();repo.startFocus(minutes,taskId,now)}}){Text("Start focus")}
             }
+            TrendChart("Weekly focus time",(6 downTo 0).map{offset->val day=LocalDate.now().minusDays(offset.toLong());PlotPoint(day.dayOfWeek.name.take(3),sessions.filter{it.finishedAt!=null&&java.time.Instant.ofEpochMilli(it.startedAt).atZone(ZoneId.systemDefault()).toLocalDate()==day}.sumOf{((it.finishedAt?:it.startedAt)-it.startedAt).coerceAtLeast(0)/60000}.toDouble())},"Focus minutes",line=true,format={it.toLong().toString()+" min"})
             Text("Session history",style=MaterialTheme.typography.titleLarge)
             sessions.filter{it.status!="RUNNING"}.take(30).forEach{s->Text(((s.finishedAt?:s.startedAt)-s.startedAt).coerceAtLeast(0).div(60000).toString()+" min · "+s.status+" · "+(tasks.firstOrNull{it.id==s.taskId}?.title?:"Personal focus"))}
         }else if(section==1){

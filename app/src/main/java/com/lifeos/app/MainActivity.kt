@@ -14,6 +14,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
@@ -84,7 +87,9 @@ private enum class AppPalette(val label: String, val description: String, val sw
     OBSIDIAN("Obsidian Gold", "Warm gold on luxurious charcoal", listOf(Color(0xFF111110), Color(0xFF413521), Color(0xFFD9B873))),
     OCEAN("Ocean Blue", "Crisp blue on deep navy", listOf(Color(0xFF081525), Color(0xFF19477C), Color(0xFF63B3FF))),
     TITANIUM("Titanium Silver", "Minimal, cool metallic neutrals", listOf(Color(0xFF111418), Color(0xFF363E4A), Color(0xFFCED7E5))),
-    MIDNIGHT("Midnight Lavender", "Soft lavender on midnight blue", listOf(Color(0xFF101321), Color(0xFF493583), Color(0xFFC4B5FD)))
+    MIDNIGHT("Midnight Lavender", "Soft lavender on midnight blue", listOf(Color(0xFF101321), Color(0xFF493583), Color(0xFFC4B5FD))),
+    BURGUNDY("Burgundy Rose", "Warm editorial", listOf(Color(0xFF1D1019),Color(0xFF30202B),Color(0xFFE9A5BC))),
+    COPPER("Solar Copper", "Warm modern", listOf(Color(0xFF171310),Color(0xFF2A231E),Color(0xFFFFA56B)))
 }
 
 private enum class AppearanceMode(val label: String) {
@@ -171,11 +176,22 @@ private val TitaniumLight = PaletteColors(
     0xFF747F8E, 0xFFC3CBD6, 0xFF303843, 0xFFF0F3F8, 0xFFCED7E5
 ).scheme(false)
 
-private fun AppPalette.colors(dark: Boolean): ColorScheme = when (this) {
-    AppPalette.OBSIDIAN -> if (dark) ObsidianDark else ObsidianLight
-    AppPalette.OCEAN -> if (dark) OceanDark else OceanLight
-    AppPalette.TITANIUM -> if (dark) TitaniumDark else TitaniumLight
-    AppPalette.MIDNIGHT -> if (dark) MidnightDark else MidnightLight
+private fun AppPalette.colors(dark:Boolean):ColorScheme {
+    val base=when(this){
+        AppPalette.OBSIDIAN->if(dark)ObsidianDark else ObsidianLight
+        AppPalette.OCEAN->if(dark)OceanDark else OceanLight
+        AppPalette.TITANIUM->if(dark)TitaniumDark else TitaniumLight
+        AppPalette.MIDNIGHT,AppPalette.BURGUNDY,AppPalette.COPPER->if(dark)MidnightDark else MidnightLight
+    }
+    val tokens=when(this){
+        AppPalette.OBSIDIAN->if(dark)longArrayOf(0xff111110,0xff22211f,0xffd9b873,0xfff8e9c8,0xffbdb5a5,0xff413521) else longArrayOf(0xfffbf8f0,0xffffffff,0xff795819,0xff302615,0xff766a54,0xffefe1bc)
+        AppPalette.OCEAN->if(dark)longArrayOf(0xff081525,0xff14283f,0xff63b3ff,0xffe7f3ff,0xffa5bcd6,0xff19477c) else longArrayOf(0xffeef5fc,0xffffffff,0xff175caa,0xff122c46,0xff536c85,0xffd3e8fb)
+        AppPalette.TITANIUM->if(dark)longArrayOf(0xff111418,0xff22262d,0xffced7e5,0xfff3f6fc,0xffadb6c4,0xff363e4a) else longArrayOf(0xfff1f3f6,0xffffffff,0xff445467,0xff172230,0xff657180,0xffe0e6ee)
+        AppPalette.MIDNIGHT->if(dark)longArrayOf(0xff101321,0xff1e2335,0xffc4b5fd,0xfff5efff,0xffb9b7d0,0xff493583) else longArrayOf(0xfff8f7fc,0xffffffff,0xff6246b4,0xff25203a,0xff706783,0xffe9e0ff)
+        AppPalette.BURGUNDY->if(dark)longArrayOf(0xff1d1019,0xff30202b,0xffe9a5bc,0xffffe9f0,0xffc8a6b7,0xff642f47) else longArrayOf(0xfffff5f7,0xffffffff,0xffa13c62,0xff442235,0xff865b6c,0xfff5d9e3)
+        AppPalette.COPPER->if(dark)longArrayOf(0xff171310,0xff2a231e,0xffffa56b,0xfffff0e4,0xffc8b09f,0xff693b20) else longArrayOf(0xfffdf5ee,0xffffffff,0xffa84915,0xff402518,0xff886653,0xfff8ddca)
+    }.map{Color(it)}
+    return base.copy(background=tokens[0],surface=tokens[1],surfaceContainer=tokens[1],surfaceContainerLow=tokens[1],surfaceContainerHigh=tokens[5],primary=tokens[2],onPrimary=if(dark)tokens[0] else Color.White,onBackground=tokens[3],onSurface=tokens[3],onSurfaceVariant=tokens[4],primaryContainer=tokens[5],onPrimaryContainer=tokens[3],secondaryContainer=tokens[5],onSecondaryContainer=tokens[3],outline=tokens[4])
 }
 
 @Composable
@@ -250,8 +266,8 @@ class MainActivity : FragmentActivity() {
         requestedTab=intent.getIntExtra("start_tab",0).coerceIn(0,4)
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         setContent {
-            var palette by remember { mutableStateOf(AppPalette.entries.firstOrNull { it.name == prefs.getString("palette", null) } ?: AppPalette.MIDNIGHT) }
-            var mode by remember { mutableStateOf(AppearanceMode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: AppearanceMode.SYSTEM) }
+            var palette by remember { mutableStateOf(AppPalette.entries.firstOrNull { it.name == prefs.getString("palette", null) } ?: AppPalette.OBSIDIAN) }
+            var mode by remember { mutableStateOf(AppearanceMode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: AppearanceMode.DARK) }
             val systemDark = isSystemInDarkTheme()
             val dark = when (mode) {
                 AppearanceMode.SYSTEM -> systemDark
@@ -264,14 +280,14 @@ class MainActivity : FragmentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            MaterialTheme(colorScheme = palette.colors(dark)) {
+            MaterialTheme(colorScheme = palette.colors(dark), shapes=Shapes(small=RoundedCornerShape(12.dp),medium=RoundedCornerShape(16.dp),large=RoundedCornerShape(20.dp),extraLarge=RoundedCornerShape(24.dp))) {
                 var repo by remember { mutableStateOf<LifeRepository?>(null) }
                 var failure by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
                     try { repo = withContext(Dispatchers.IO) { (application as LifeOSApplication).repository } }
                     catch (e: CancellationException) { throw e } catch (_: Exception) { failure = true }
                 }
-                Surface(modifier=Modifier.fillMaxSize().then(if(android.os.Build.VERSION.SDK_INT>=35)Modifier.safeDrawingPadding() else Modifier)) {
+                Surface(modifier=Modifier.fillMaxSize().then(if(android.os.Build.VERSION.SDK_INT>=35)Modifier.safeDrawingPadding() else Modifier),color=MaterialTheme.colorScheme.background) {
                     val current = repo
                     if(locked) Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
                         Text("LifeOS locked",style=MaterialTheme.typography.headlineMedium)
@@ -307,8 +323,11 @@ class MainActivity : FragmentActivity() {
     var showBills by remember { mutableStateOf(false) }
     var showInbox by remember { mutableStateOf(false) }
     var showReports by remember { mutableStateOf(false) }
+    var showEntry by remember { mutableStateOf(false) }
+    val listState=rememberLazyListState()
     var tab by remember { mutableIntStateOf(requestedTab) }
     LaunchedEffect(requestedTab){tab=requestedTab}
+    LaunchedEffect(tab,showAccounts,showPlanning,showBills,showInbox,showReports,showEntry){listState.scrollToItem(0)}
     var taskSection by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }; var amount by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
     var kind by remember { mutableStateOf(EntryKind.EXPENSE) }
@@ -326,17 +345,23 @@ class MainActivity : FragmentActivity() {
             confirmButton={TextButton(enabled=!busy,onClick={perform { repo.removeEntry(row); if(editing?.id==row.id) resetEntry(); deleting=null }}){Text("Delete")}},
             dismissButton={TextButton(enabled=!busy,onClick={deleting=null}){Text("Cancel")}})
     }
-    Scaffold(contentWindowInsets=WindowInsets(0,0,0,0),bottomBar={
+    Scaffold(containerColor=MaterialTheme.colorScheme.background,contentWindowInsets=WindowInsets(0,0,0,0),topBar={
+        Surface(color=MaterialTheme.colorScheme.background){Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+            Icon(painterResource(R.drawable.orbit_mark),contentDescription=null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(35.dp))
+            Spacer(Modifier.width(8.dp));Text("LifeOS",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
+            IconButton(onClick={tab=4;showEntry=false}){Icon(painterResource(R.drawable.nav_bell),contentDescription="Notification and account settings",modifier=Modifier.size(22.dp))}
+        }}
+    },bottomBar={
         Surface(color=MaterialTheme.colorScheme.surfaceContainer,tonalElevation=3.dp){
             Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal=4.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
                 listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed{i,label->
                     val selected=tab==i
                     val tint=if(selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    Column(Modifier.weight(1f).heightIn(min=56.dp).selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={tab=i;resetEntry();showAccounts=false;showPlanning=false;showBills=false;showInbox=false;showReports=false;error=""}).padding(vertical=5.dp,horizontal=1.dp),
+                    Column(Modifier.weight(1f).heightIn(min=56.dp).selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={tab=i;resetEntry();showAccounts=false;showPlanning=false;showBills=false;showInbox=false;showReports=false;showEntry=false;error=""}).padding(vertical=3.dp,horizontal=1.dp),
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                        Text(label,style=MaterialTheme.typography.labelMedium,color=tint,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.semantics{contentDescription="Open "+label})
-                        Spacer(Modifier.height(6.dp))
-                        Box(Modifier.width(24.dp).height(3.dp).background(if(selected)tint else Color.Transparent,CircleShape))
+                        Icon(painterResource(listOf(R.drawable.nav_home,R.drawable.nav_wallet,R.drawable.nav_tasks,R.drawable.nav_focus,R.drawable.nav_settings)[i]),contentDescription="Open "+label,tint=tint,modifier=Modifier.size(20.dp))
+                        Spacer(Modifier.height(3.dp))
+                        Text(label,style=MaterialTheme.typography.labelSmall,color=tint,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                     }
                 }
             }
@@ -344,20 +369,29 @@ class MainActivity : FragmentActivity() {
     }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentAlignment=Alignment.TopCenter){
         val sidePadding=if(maxWidth<360.dp)12.dp else if(maxWidth<600.dp)16.dp else 24.dp
-        LazyColumn(Modifier.widthIn(max=760.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=sidePadding),verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            item { Spacer(Modifier.height(12.dp)); Text("LifeOS",style=MaterialTheme.typography.headlineLarge); Text("Local mode · $pending queued changes · cloud not connected",style=MaterialTheme.typography.bodySmall) }
+        LazyColumn(Modifier.widthIn(max=760.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=sidePadding),state=listState,verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            item {
+                Spacer(Modifier.height(8.dp))
+                Text(listOf("Your life, organized","Finance","Tasks & habits","Digital discipline","Settings")[tab],style=MaterialTheme.typography.headlineMedium)
+                Text(if(tab==0)"Life, beautifully in balance." else if(tab==1)"Private ledger" else if(tab==2)"Make time for what matters." else if(tab==3)"Less scrolling. More living." else "Your app, your preferences.",color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
+            }
             if(tab==4) item { AppearanceSettings(palette, mode, onPalette, onMode); HorizontalDivider(); CloudAccountScreen(); HorizontalDivider(); BackupScreen(repo.backup); HorizontalDivider(); CloudVaultScreen(); HorizontalDivider(); Text("App protection",style=MaterialTheme.typography.titleLarge); Row{Column(Modifier.weight(1f)){Text("Require device authentication");Text("Locks when the app leaves the foreground.",style=MaterialTheme.typography.bodySmall)};Switch(checked=lockEnabled,onCheckedChange=onLockChange)}; if(lockError.isNotBlank())Text(lockError,color=MaterialTheme.colorScheme.error); HorizontalDivider(); ReminderSettings() }
             if(tab==0 || tab==1) item {
                 Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer)){
                     Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                         Text("Recorded net income")
                         Text(totals?.let{Money.display(it.net)}?:"Review totals",style=MaterialTheme.typography.headlineMedium)
-                        Text("Income: "+(totals?.let{Money.display(it.income)}?:"Unavailable"))
-                        Text("Expenses: "+(totals?.let{Money.display(it.expenses)}?:"Unavailable"))
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                            Column{Text("Income",style=MaterialTheme.typography.labelMedium);Text(totals?.let{Money.display(it.income)}?:"Unavailable",style=MaterialTheme.typography.titleMedium)}
+                            Column{Text("Expenses",style=MaterialTheme.typography.labelMedium);Text(totals?.let{Money.display(it.expenses)}?:"Unavailable",style=MaterialTheme.typography.titleMedium)}
+                        }
                         Text("All recorded transactions · not a verified bank balance",style=MaterialTheme.typography.bodySmall)
                         if(tab==0) Text("${tasks.count{it.done}} / ${tasks.size} tasks complete")
                     }
                 }
+            }
+            if(tab==0) item {
+                HomeOverview(repo,onAdd={tab=1;showAccounts=false;showPlanning=false;showBills=false;showInbox=false;showReports=false;resetEntry();showEntry=true},onTask={tab=2;taskSection=0},onReports={tab=1;showAccounts=false;showPlanning=false;showBills=false;showInbox=false;showReports=true},onPlanning={tab=1;showAccounts=false;showPlanning=true;showBills=false;showInbox=false;showReports=false},onFocus={tab=3})
             }
             if(tab==1) item {
                 val current=when{showAccounts->1;showPlanning->2;showBills->3;showInbox->4;showReports->5;else->0}
@@ -378,6 +412,7 @@ class MainActivity : FragmentActivity() {
             if(tab==1 && showAccounts) item { AccountsScreen(repo) }
             if(tab==1 && showPlanning) item { PlanningScreen(repo) }
             if(tab==1 && !showAccounts && !showPlanning && !showBills && !showInbox && !showReports) item {
+                if(!showEntry){Button(onClick={resetEntry();showEntry=true},modifier=Modifier.fillMaxWidth()){Text("Add transaction")}} else {
                 Text(if(editing==null) "New private transaction" else "Edit transaction",style=MaterialTheme.typography.titleLarge)
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     EntryKind.entries.forEach { option ->
@@ -396,11 +431,12 @@ class MainActivity : FragmentActivity() {
                 }
                 AccountPicker("Account",accounts,accountId,true,!busy){accountId=it}
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    Button(onClick={perform { repo.saveEntry(editing,name,amount,kind,category,accountId); resetEntry() }},enabled=!busy && name.isNotBlank() && amount.isNotBlank()){Text("Save locally")}
-                    if(editing!=null) TextButton(onClick={resetEntry()},enabled=!busy){Text("Cancel")}
+                    Button(onClick={perform { repo.saveEntry(editing,name,amount,kind,category,accountId); resetEntry();showEntry=false }},enabled=!busy && name.isNotBlank() && amount.isNotBlank()){Text("Save locally")}
+                    TextButton(onClick={resetEntry();showEntry=false},enabled=!busy){Text("Cancel")}
                 }
                 if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
-                Text("Transactions",style=MaterialTheme.typography.titleLarge)
+                }
+                Text("Recent transactions",style=MaterialTheme.typography.titleLarge)
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     listOf(null,EntryKind.INCOME,EntryKind.EXPENSE).forEach { option ->
                         FilterChip(selected=filter==option,onClick={filter=option},label={Text(when(option){null->"All";EntryKind.INCOME->"Income";EntryKind.EXPENSE->"Expenses"})})
@@ -427,7 +463,7 @@ class MainActivity : FragmentActivity() {
                         Text(e.category+" · "+(accounts.firstOrNull{it.id==e.accountId}?.name?:"Unassigned")+" · "+(if(e.kind=="INCOME")"Income" else "Expense"),style=MaterialTheme.typography.bodySmall)
                         Text((if(e.kind=="INCOME")"+" else "−")+Money.display(e.amountPaise),style=MaterialTheme.typography.titleLarge)
                         FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                            TextButton(enabled=!busy,onClick={editing=e;name=e.title;amount=java.math.BigDecimal.valueOf(e.amountPaise,2).toPlainString();kind=EntryKind.valueOf(e.kind);category=e.category;accountId=e.accountId;error=""}){Text("Edit")}
+                            TextButton(enabled=!busy,onClick={showEntry=true;editing=e;name=e.title;amount=java.math.BigDecimal.valueOf(e.amountPaise,2).toPlainString();kind=EntryKind.valueOf(e.kind);category=e.category;accountId=e.accountId;error=""}){Text("Edit")}
                             TextButton(enabled=!busy,onClick={deleting=e}){Text("Delete")}
                         }
                     }

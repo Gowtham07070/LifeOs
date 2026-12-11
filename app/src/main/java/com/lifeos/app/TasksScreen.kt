@@ -29,6 +29,7 @@ import java.time.LocalDate
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Tasks & projects",style=MaterialTheme.typography.headlineSmall)
         Text("Private tasks · saved offline",style=MaterialTheme.typography.bodySmall)
+        TrendChart("Task status",listOf(PlotPoint("To do",tasks.count{it.status=="TODO"}.toDouble()),PlotPoint("Doing",tasks.count{it.status=="DOING"}.toDouble()),PlotPoint("Done",tasks.count{it.status=="DONE"}.toDouble())),"Tasks")
         FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){listOf("All","Today","Board").forEach{v->FilterChip(selected=view==v,onClick={view=v},label={Text(v)})}}
         val today=LocalDate.now().toString()
         val visible=if(view=="Today")tasks.filter{it.dueDate==today || (!it.done && it.dueDate?.let{d->d<today}==true)}else tasks

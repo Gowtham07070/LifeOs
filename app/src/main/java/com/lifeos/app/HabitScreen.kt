@@ -23,6 +23,7 @@ import java.time.LocalDate
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Daily habits",style=MaterialTheme.typography.headlineSmall)
         Text("Today · "+today)
+        TrendChart("Weekly habit activity",(6 downTo 0).map{offset->val date=today.minusDays(offset.toLong());PlotPoint(date.dayOfWeek.name.take(3),days.count{it.day==date.toString()}.toDouble())},"Check-ins")
         habits.filter{it.active}.forEach{h->
             val dates=days.filter{it.habitId==h.id}.map{it.day}.toSet()
             val done=today.toString() in dates
