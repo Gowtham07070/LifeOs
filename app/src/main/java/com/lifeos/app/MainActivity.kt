@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
@@ -191,7 +193,7 @@ private fun AppPalette.colors(dark:Boolean):ColorScheme {
         AppPalette.BURGUNDY->if(dark)longArrayOf(0xff1d1019,0xff30202b,0xffe9a5bc,0xffffe9f0,0xffc8a6b7,0xff642f47) else longArrayOf(0xfffff5f7,0xffffffff,0xffa13c62,0xff442235,0xff865b6c,0xfff5d9e3)
         AppPalette.COPPER->if(dark)longArrayOf(0xff171310,0xff2a231e,0xffffa56b,0xfffff0e4,0xffc8b09f,0xff693b20) else longArrayOf(0xfffdf5ee,0xffffffff,0xffa84915,0xff402518,0xff886653,0xfff8ddca)
     }.map{Color(it)}
-    return base.copy(background=tokens[0],surface=tokens[1],surfaceContainer=tokens[1],surfaceContainerLow=tokens[1],surfaceContainerHigh=tokens[5],primary=tokens[2],onPrimary=if(dark)tokens[0] else Color.White,onBackground=tokens[3],onSurface=tokens[3],onSurfaceVariant=tokens[4],primaryContainer=tokens[5],onPrimaryContainer=tokens[3],secondaryContainer=tokens[5],onSecondaryContainer=tokens[3],outline=tokens[4])
+    return base.copy(background=tokens[0],surface=tokens[1],surfaceContainer=tokens[1],surfaceContainerLow=tokens[1],surfaceContainerHigh=tokens[5],primary=tokens[2],onPrimary=if(dark)Color(0xff111111) else Color.White,onBackground=tokens[3],onSurface=tokens[3],onSurfaceVariant=tokens[4],primaryContainer=tokens[5],onPrimaryContainer=tokens[3],secondaryContainer=tokens[5],onSecondaryContainer=tokens[3],outline=tokens[4])
 }
 
 @Composable
@@ -199,51 +201,19 @@ private fun AppearanceSettings(
     palette: AppPalette, mode: AppearanceMode,
     onPalette: (AppPalette) -> Unit, onMode: (AppearanceMode) -> Unit
 ) {
-    Text("Appearance", style = MaterialTheme.typography.headlineMedium)
-    Text("Make LifeOS yours. Changes are saved on this device.", style = MaterialTheme.typography.bodyMedium)
-    Spacer(Modifier.height(8.dp))
-    Text("Colour theme", style = MaterialTheme.typography.titleMedium)
-    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        AppPalette.entries.forEach { option ->
-            Card(
-                modifier = Modifier.fillMaxWidth().selectable(
-                    selected = palette == option, onClick = { onPalette(option) }, role = Role.RadioButton
-                ),
-                colors = CardDefaults.cardColors(containerColor = if (palette == option)
-                    MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow)
-            ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(option.label, style = MaterialTheme.typography.titleMedium)
-                        Text(option.description, style = MaterialTheme.typography.bodySmall)
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                            option.swatches.forEach { swatch ->
-                                Box(Modifier.size(23.dp).background(swatch, CircleShape)
-                                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
-                            }
-                        }
-                    }
-                    RadioButton(selected = palette == option, onClick = null)
-                }
+    StudioSection("Appearance")
+    StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
+        StudioRow(palette.label,"Selected theme",icon=R.drawable.nav_settings)
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+            AppPalette.entries.forEach{option->StudioChip(selected=palette==option,onClick={onPalette(option)},label={Text(option.label)})}
+        }
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            AppearanceMode.entries.sortedBy{if(it==AppearanceMode.DARK)0 else if(it==AppearanceMode.LIGHT)1 else 2}.forEach{option->
+                StudioChip(selected=mode==option,onClick={onMode(option)},label={Text(option.label)})
             }
         }
-    }
-    Spacer(Modifier.height(12.dp))
-    Text("Display mode", style = MaterialTheme.typography.titleMedium)
-    Column(Modifier.selectableGroup()) {
-        AppearanceMode.entries.forEach { option ->
-            Row(
-                Modifier.fillMaxWidth().selectable(mode == option, onClick = { onMode(option) }, role = Role.RadioButton)
-                    .padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RadioButton(selected = mode == option, onClick = null)
-                Spacer(Modifier.width(12.dp))
-                Text(option.label)
-            }
-        }
-    }
-    Text("No internet connection is needed to change your theme.", style = MaterialTheme.typography.bodySmall)
+    }}
+
 }
 
 class MainActivity : FragmentActivity() {
@@ -283,7 +253,7 @@ class MainActivity : FragmentActivity() {
                     isAppearanceLightNavigationBars = !dark
                 }
             }
-            MaterialTheme(colorScheme = palette.colors(dark), shapes=Shapes(small=RoundedCornerShape(12.dp),medium=RoundedCornerShape(16.dp),large=RoundedCornerShape(20.dp),extraLarge=RoundedCornerShape(24.dp))) {
+            MaterialTheme(colorScheme = palette.colors(dark), typography=StudioTypography, shapes=Shapes(extraSmall=RoundedCornerShape(8.dp),small=RoundedCornerShape(13.dp),medium=RoundedCornerShape(20.dp),large=RoundedCornerShape(20.dp),extraLarge=RoundedCornerShape(24.dp))) {
                 var repo by remember { mutableStateOf<LifeRepository?>(null) }
                 var failure by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
@@ -294,7 +264,7 @@ class MainActivity : FragmentActivity() {
                     val current = repo
                     if(locked) Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
                         Text("LifeOS locked",style=MaterialTheme.typography.headlineMedium)
-                        Button(enabled=!authenticating,onClick={unlock()}){Text("Unlock")}
+                        StudioButton(enabled=!authenticating,onClick={unlock()}){Text("Unlock")}
                         if(lockError.isNotBlank())Text(lockError)
                     } else if(permissionSetup) PermissionSetup(onFinish={setupPrefs.edit().putBoolean("v27_completed",true).apply();permissionSetup=false})
                     else if(current != null) LifeScreen(current, palette, mode, requestedTab,
@@ -352,20 +322,22 @@ class MainActivity : FragmentActivity() {
             dismissButton={TextButton(enabled=!busy,onClick={deleting=null}){Text("Cancel")}})
     }
     Scaffold(containerColor=MaterialTheme.colorScheme.background,contentWindowInsets=WindowInsets(0,0,0,0),topBar={
-        Surface(color=MaterialTheme.colorScheme.background){Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
-            Icon(painterResource(R.drawable.orbit_mark),contentDescription=null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(35.dp))
-            Spacer(Modifier.width(8.dp));Text("LifeOS",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
-            IconButton(onClick={tab=4;showEntry=false}){Icon(painterResource(R.drawable.nav_bell),contentDescription="Notification and account settings",modifier=Modifier.size(22.dp))}
+        Surface(color=MaterialTheme.colorScheme.background){Row(Modifier.fillMaxWidth().padding(start=18.dp,end=18.dp,top=11.dp,bottom=16.dp),verticalAlignment=Alignment.CenterVertically){
+            Icon(painterResource(R.drawable.orbit_mark),contentDescription=null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(32.dp))
+            Spacer(Modifier.width(9.dp));Text("LifeOS",fontSize=20.sp,fontWeight=FontWeight.Bold,letterSpacing=(-1).sp,modifier=Modifier.weight(1f))
+            IconButton(onClick={tab=4;showEntry=false},modifier=Modifier.background(MaterialTheme.colorScheme.surfaceContainer,CircleShape)){Icon(painterResource(R.drawable.nav_bell),contentDescription="Notification and account settings",modifier=Modifier.size(19.dp))}
         }}
     },bottomBar={
-        Surface(color=MaterialTheme.colorScheme.surfaceContainer,tonalElevation=3.dp){
-            Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal=4.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+        Surface(color=MaterialTheme.colorScheme.surfaceContainer,tonalElevation=0.dp){
+            Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal=4.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically){
                 listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed{i,label->
                     val selected=tab==i
                     val tint=if(selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     Column(Modifier.weight(1f).heightIn(min=56.dp).selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={tab=i;resetEntry();showAccounts=false;showPlanning=false;showBills=false;showInbox=false;showReports=false;showEntry=false;error=""}).padding(vertical=3.dp,horizontal=1.dp),
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                        Icon(painterResource(listOf(R.drawable.nav_home,R.drawable.nav_wallet,R.drawable.nav_tasks,R.drawable.nav_focus,R.drawable.nav_settings)[i]),contentDescription="Open "+label,tint=tint,modifier=Modifier.size(20.dp))
+                        Box(Modifier.size(32.dp).background(if(selected)MaterialTheme.colorScheme.primary.copy(alpha=.15f) else Color.Transparent,RoundedCornerShape(8.dp)),contentAlignment=Alignment.Center){
+                            Icon(painterResource(listOf(R.drawable.nav_home,R.drawable.nav_wallet,R.drawable.nav_tasks,R.drawable.nav_focus,R.drawable.nav_settings)[i]),contentDescription="Open "+label,tint=tint,modifier=Modifier.size(22.dp))
+                        }
                         Spacer(Modifier.height(3.dp))
                         Text(label,style=MaterialTheme.typography.labelSmall,color=tint,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                     }
@@ -374,43 +346,56 @@ class MainActivity : FragmentActivity() {
         }
     }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentAlignment=Alignment.TopCenter){
-        val sidePadding=if(maxWidth<360.dp)12.dp else if(maxWidth<600.dp)16.dp else 24.dp
-        LazyColumn(Modifier.widthIn(max=760.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=sidePadding),state=listState,verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        val sidePadding=if(maxWidth<360.dp)12.dp else if(maxWidth<600.dp)17.dp else 24.dp
+        LazyColumn(Modifier.widthIn(max=760.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=sidePadding),state=listState,verticalArrangement=Arrangement.spacedBy(9.dp)) {
             item {
-                Spacer(Modifier.height(8.dp))
-                Text(listOf("Your life, organized","Finance","Tasks & habits","Digital discipline","Settings")[tab],style=MaterialTheme.typography.headlineMedium)
-                Text(if(tab==0)"Life, beautifully in balance." else if(tab==1)"Private ledger" else if(tab==2)"Make time for what matters." else if(tab==3)"Less scrolling. More living." else "Your app, your preferences.",color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
+                Text(listOf("Good "+(if(java.time.LocalTime.now().hour<12)"morning" else if(java.time.LocalTime.now().hour<17)"afternoon" else "evening")+", Gowtham","Finance","Tasks & habits","Digital discipline","Settings")[tab],style=MaterialTheme.typography.headlineMedium)
+                Text(if(tab==0)"Your life, organized in one place." else if(tab==1)"Private ledger" else if(tab==2)"Make time for what matters." else if(tab==3)"Less scrolling. More living." else "Your app, your preferences.",color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodySmall)
             }
-            if(tab==4) item { OutlinedButton(onClick=onPermissionSetup,modifier=Modifier.fillMaxWidth()){Text("Permissions & setup")}; HorizontalDivider(); AppearanceSettings(palette, mode, onPalette, onMode); HorizontalDivider(); CloudAccountScreen(); HorizontalDivider(); BackupScreen(repo.backup); HorizontalDivider(); CloudVaultScreen(); HorizontalDivider(); Text("App protection",style=MaterialTheme.typography.titleLarge); Row{Column(Modifier.weight(1f)){Text("Require device authentication");Text("Locks when the app leaves the foreground.",style=MaterialTheme.typography.bodySmall)};Switch(checked=lockEnabled,onCheckedChange=onLockChange)}; if(lockError.isNotBlank())Text(lockError,color=MaterialTheme.colorScheme.error); HorizontalDivider(); ReminderSettings() }
-            if(tab==0 || tab==1) item {
-                Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer)){
-                    Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        Text("Recorded net income")
-                        Text(totals?.let{Money.display(it.net)}?:"Review totals",style=MaterialTheme.typography.headlineMedium)
-                        FlowRow(horizontalArrangement=Arrangement.spacedBy(24.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                            Column{Text("Income",style=MaterialTheme.typography.labelMedium);Text(totals?.let{Money.display(it.income)}?:"Unavailable",style=MaterialTheme.typography.titleMedium)}
-                            Column{Text("Expenses",style=MaterialTheme.typography.labelMedium);Text(totals?.let{Money.display(it.expenses)}?:"Unavailable",style=MaterialTheme.typography.titleMedium)}
+            if(tab==4) item {
+                AppearanceSettings(palette,mode,onPalette,onMode)
+                StudioSection("Privacy & account")
+                var settingsPanel by remember{mutableStateOf("")}
+                StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(horizontal=14.dp,vertical=5.dp)){
+                    listOf(Triple("Google account","Sign-in and account","account"),Triple("Encrypted backup","Local-first","backup"),Triple("App lock",if(lockEnabled)"Enabled" else "Device authentication","lock"),Triple("Permissions & setup","Android access","permissions"),Triple("Cloud vault","Optional encrypted sync","vault"),Triple("Reminders","Notification preferences","reminders")).forEachIndexed{i,row->
+                        if(i>0)HorizontalDivider(color=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.15f))
+                        Box(Modifier.fillMaxWidth().selectable(selected=settingsPanel==row.third,onClick={if(row.third=="permissions")onPermissionSetup() else settingsPanel=if(settingsPanel==row.third)"" else row.third})){
+                            StudioRow(row.first,row.second,icon=R.drawable.nav_settings)
                         }
-                        Text("All recorded transactions · not a verified bank balance",style=MaterialTheme.typography.bodySmall)
-                        if(tab==0) Text("${tasks.count{it.done}} / ${tasks.size} tasks complete")
                     }
+                }}
+                if(settingsPanel.isNotEmpty())StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    when(settingsPanel){
+                        "account"->CloudAccountScreen()
+                        "backup"->BackupScreen(repo.backup)
+                        "vault"->CloudVaultScreen()
+                        "lock"->{Text("App protection",style=MaterialTheme.typography.titleLarge);Row{Column(Modifier.weight(1f)){Text("Require device authentication");Text("Locks when the app leaves the foreground.",style=MaterialTheme.typography.bodySmall)};Switch(checked=lockEnabled,onCheckedChange=onLockChange)};if(lockError.isNotBlank())Text(lockError,color=MaterialTheme.colorScheme.error)}
+                        "reminders"->ReminderSettings()
+                    }
+                }}
+            }
+            if(tab==1) item {
+                val current=when{showAccounts->1;showPlanning->2;showBills->3;showInbox->4;showReports->5;else->0}
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
+                    listOf("Ledger","Accounts","Planning","Bills","Inbox","Reports").forEachIndexed{i,label->
+                        StudioChip(selected=current==i,enabled=!busy,onClick={showAccounts=i==1;showPlanning=i==2;showBills=i==3;showInbox=i==4;showReports=i==5;showEntry=false;resetEntry()},label={Text(label)})
+                    }
+                }
+            }
+            if(tab==0 || (tab==1&&!showAccounts&&!showPlanning&&!showBills&&!showInbox&&!showReports)) item {
+                StudioHero{
+                    Text("Recorded net income",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(totals?.let{Money.display(it.net)}?:"Review totals",style=MaterialTheme.typography.displaySmall)
+                    Spacer(Modifier.height(4.dp))
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                        Column(Modifier.weight(1f)){Text("Income",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(totals?.let{Money.display(it.income)}?:"Unavailable",style=MaterialTheme.typography.titleMedium)}
+                        Column(Modifier.weight(1f),horizontalAlignment=Alignment.End){Text("Expenses",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(totals?.let{Money.display(it.expenses)}?:"Unavailable",style=MaterialTheme.typography.titleMedium)}
+                    }
+                    Text("Recorded ledger · not bank balance",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if(tab==0) item {
                 HomeOverview(repo,onAdd={tab=1;showAccounts=false;showPlanning=false;showBills=false;showInbox=false;showReports=false;resetEntry();showEntry=true},onTask={tab=2;taskSection=0},onReports={tab=1;showAccounts=false;showPlanning=false;showBills=false;showInbox=false;showReports=true},onPlanning={tab=1;showAccounts=false;showPlanning=true;showBills=false;showInbox=false;showReports=false},onFocus={tab=3})
-            }
-            if(tab==1) item {
-                val current=when{showAccounts->1;showPlanning->2;showBills->3;showInbox->4;showReports->5;else->0}
-                Column {
-                    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        listOf("Ledger","Accounts","Planning").forEachIndexed{i,label->FilterChip(selected=current==i,enabled=!busy,onClick={showAccounts=i==1;showPlanning=i==2;showBills=false;showInbox=false;showReports=false;resetEntry()},label={Text(label)})}
-                    }
-                    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        FilterChip(selected=showBills,enabled=!busy,onClick={showAccounts=false;showPlanning=false;showBills=true;showInbox=false;showReports=false;resetEntry()},label={Text("Bills & EMI")})
-                        FilterChip(selected=showInbox,enabled=!busy,onClick={showAccounts=false;showPlanning=false;showBills=false;showInbox=true;showReports=false;resetEntry()},label={Text("Payment inbox")})
-                        FilterChip(selected=showReports,enabled=!busy,onClick={showAccounts=false;showPlanning=false;showBills=false;showInbox=false;showReports=true;resetEntry()},label={Text("Reports")})
-                    }
-                }
             }
             if(tab==1 && showReports) item { ReportsScreen(repo) }
             if(tab==1 && showBills) item { BillsScreen(repo) }
@@ -418,11 +403,11 @@ class MainActivity : FragmentActivity() {
             if(tab==1 && showAccounts) item { AccountsScreen(repo) }
             if(tab==1 && showPlanning) item { PlanningScreen(repo) }
             if(tab==1 && !showAccounts && !showPlanning && !showBills && !showInbox && !showReports) item {
-                if(!showEntry){Button(onClick={resetEntry();showEntry=true},modifier=Modifier.fillMaxWidth()){Text("Add transaction")}} else {
+                if(!showEntry){StudioButton(onClick={resetEntry();showEntry=true}){Icon(painterResource(R.drawable.studio_plus),contentDescription=null,modifier=Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("Add transaction")}} else {
                 Text(if(editing==null) "New private transaction" else "Edit transaction",style=MaterialTheme.typography.titleLarge)
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     EntryKind.entries.forEach { option ->
-                        FilterChip(selected=kind==option,onClick={kind=option;category="Other"},enabled=!busy,label={Text(if(option==EntryKind.INCOME)"Income" else "Expense")})
+                        StudioChip(selected=kind==option,onClick={kind=option;category="Other"},enabled=!busy,label={Text(if(option==EntryKind.INCOME)"Income" else "Expense")})
                     }
                 }
                 OutlinedTextField(name,{name=it},label={Text("Title")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
@@ -430,14 +415,14 @@ class MainActivity : FragmentActivity() {
                 var expanded by remember { mutableStateOf(false) }
                 val categories=if(kind==EntryKind.INCOME) listOf("Salary","Freelance","Gift","Other") else listOf("Food","Transport","Shopping","Rent","Bills","Health","Education","Other")
                 Box {
-                    OutlinedButton(onClick={expanded=true},enabled=!busy){Text("Category: "+category)}
+                    StudioSecondary(onClick={expanded=true},enabled=!busy){Text("Category: "+category)}
                     DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
                         categories.forEach { option -> DropdownMenuItem(text={Text(option)},onClick={category=option;expanded=false}) }
                     }
                 }
                 AccountPicker("Account",accounts,accountId,true,!busy){accountId=it}
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    Button(onClick={perform { repo.saveEntry(editing,name,amount,kind,category,accountId); resetEntry();showEntry=false }},enabled=!busy && name.isNotBlank() && amount.isNotBlank()){Text("Save locally")}
+                    StudioButton(onClick={perform { repo.saveEntry(editing,name,amount,kind,category,accountId); resetEntry();showEntry=false }},enabled=!busy && name.isNotBlank() && amount.isNotBlank()){Text("Save locally")}
                     TextButton(onClick={resetEntry();showEntry=false},enabled=!busy){Text("Cancel")}
                 }
                 if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
@@ -445,16 +430,16 @@ class MainActivity : FragmentActivity() {
                 Text("Recent transactions",style=MaterialTheme.typography.titleLarge)
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     listOf(null,EntryKind.INCOME,EntryKind.EXPENSE).forEach { option ->
-                        FilterChip(selected=filter==option,onClick={filter=option},label={Text(when(option){null->"All";EntryKind.INCOME->"Income";EntryKind.EXPENSE->"Expenses"})})
+                        StudioChip(selected=filter==option,onClick={filter=option},label={Text(when(option){null->"All";EntryKind.INCOME->"Income";EntryKind.EXPENSE->"Expenses"})})
                     }
                 }
             }
             if(tab==2) item {
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                    FilterChip(selected=taskSection==0,onClick={taskSection=0},label={Text("Personal")})
-                    FilterChip(selected=taskSection==1,onClick={taskSection=1},label={Text("Company")})
-                    FilterChip(selected=taskSection==2,onClick={taskSection=2},label={Text("Shared")})
-                    FilterChip(selected=taskSection==3,onClick={taskSection=3},label={Text("Habits")})
+                    StudioChip(selected=taskSection==0,onClick={taskSection=0},label={Text("Personal")})
+                    StudioChip(selected=taskSection==3,onClick={taskSection=3},label={Text("Habits")})
+                    StudioChip(selected=taskSection==1,onClick={taskSection=1},label={Text("Company")})
+                    StudioChip(selected=taskSection==2,onClick={taskSection=2},label={Text("Shared")})
                 }
             }
             if(tab==2 && taskSection==0) item { AdvancedTasksScreen(repo) }
@@ -463,11 +448,9 @@ class MainActivity : FragmentActivity() {
             if(tab==2 && taskSection==3) item { HabitScreen(repo.habits) }
             if(tab==3) item { FocusScreen(repo) }
             if(tab==1 && !showAccounts && !showPlanning && !showBills && !showInbox && !showReports) items(expenses.filter{filter==null || it.kind==filter?.name},key={it.id}) { e ->
-                Card(Modifier.fillMaxWidth()){
+                StudioCard(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                        Text(e.title,style=MaterialTheme.typography.titleMedium)
-                        Text(e.category+" · "+(accounts.firstOrNull{it.id==e.accountId}?.name?:"Unassigned")+" · "+(if(e.kind=="INCOME")"Income" else "Expense"),style=MaterialTheme.typography.bodySmall)
-                        Text((if(e.kind=="INCOME")"+" else "−")+Money.display(e.amountPaise),style=MaterialTheme.typography.titleLarge)
+                        StudioRow(e.title,e.category+" · "+(accounts.firstOrNull{it.id==e.accountId}?.name?:"Unassigned"),(if(e.kind=="INCOME")"+" else "−")+Money.display(e.amountPaise),R.drawable.nav_wallet)
                         FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             TextButton(enabled=!busy,onClick={showEntry=true;editing=e;name=e.title;amount=java.math.BigDecimal.valueOf(e.amountPaise,2).toPlainString();kind=EntryKind.valueOf(e.kind);category=e.category;accountId=e.accountId;error=""}){Text("Edit")}
                             TextButton(enabled=!busy,onClick={deleting=e}){Text("Delete")}

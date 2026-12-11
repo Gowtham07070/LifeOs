@@ -25,7 +25,7 @@ android {
     }
     namespace = "com.lifeos.app"
     compileSdk = 35
-    defaultConfig { applicationId = "com.lifeos.app"; minSdk = 29; targetSdk = 35; versionCode = 34; versionName = "0.34.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    defaultConfig { applicationId = "com.lifeos.app"; minSdk = 29; targetSdk = 35; versionCode = 35; versionName = "0.35.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

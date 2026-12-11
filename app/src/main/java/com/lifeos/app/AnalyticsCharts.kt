@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
 import com.lifeos.core.*
@@ -31,7 +32,7 @@ internal data class PlotPoint(val label:String,val first:Double,val second:Doubl
     var selected by remember(points){mutableIntStateOf(points.lastIndex)}
     val hi=maxOf(1.0,points.maxOf{maxOf(it.first,if(secondLabel!=null)it.second else 0.0)})
     val lo=minOf(0.0,points.minOf{minOf(it.first,if(secondLabel!=null)it.second else 0.0)})
-    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)){
+    StudioCard(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)){
         Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(title,style=MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(12.dp)){Text(firstLabel,color=primary,style=MaterialTheme.typography.labelMedium);if(secondLabel!=null)Text(secondLabel,color=secondary,style=MaterialTheme.typography.labelMedium)}
@@ -64,7 +65,7 @@ internal data class PlotPoint(val label:String,val first:Double,val second:Doubl
     val colors=listOf(MaterialTheme.colorScheme.primary,Color(0xffed8796),Color(0xff82bda9),Color(0xff83a9db),Color(0xffbc9fe3),Color(0xffdfa66d))
     val entries=categories.entries.toList()
     val total=entries.sumOf{it.value.toDouble()}
-    Card(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Text("Spending categories",style=MaterialTheme.typography.titleMedium)
         if(total<=0.0)Text("No expenses in this period.") else{
             Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center){Canvas(Modifier.size(138.dp)){
@@ -90,20 +91,38 @@ internal data class PlotPoint(val label:String,val first:Double,val second:Doubl
     val saved=goal?.let{g->moves.filter{it.goalId==g.id}.sumOf{it.deltaPaise}}?:0L
     val today=LocalDate.now()
     val focusMinutes=sessions.filter{it.finishedAt!=null&&Instant.ofEpochMilli(it.startedAt).atZone(ZoneId.systemDefault()).toLocalDate()==today}.sumOf{((it.finishedAt?:it.startedAt)-it.startedAt).coerceAtLeast(0)/60000}
-    FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-        Button(onClick=onAdd){Text("Add transaction")}
-        OutlinedButton(onClick=onTask){Text("New task")}
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
+        StudioButton(onClick=onAdd,modifier=Modifier.weight(1f)){Icon(painterResource(R.drawable.studio_plus),null,Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("Add transaction")}
+        StudioSecondary(onClick=onTask,modifier=Modifier.weight(1f)){Icon(painterResource(R.drawable.nav_tasks),null,Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("New task")}
     }
-    val metrics=listOf("Tasks" to (tasks.count{it.done}.toString()+" / "+tasks.size),"Reels" to (usage[0].first.toString()+" / "+usage[0].second),"Shorts" to (usage[1].first.toString()+" / "+usage[1].second),"Focus today" to (focusMinutes.toString()+" min"))
-    metrics.chunked(2).forEach{row->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){row.forEach{(name,value)->Card(modifier=Modifier.weight(1f),onClick=if(name=="Tasks")onTask else onFocus){Column(Modifier.padding(12.dp)){Text(name,style=MaterialTheme.typography.labelMedium);Text(value,style=MaterialTheme.typography.titleMedium)}}}}}
+    val metrics=listOf(
+        Triple("Tasks today",tasks.count{it.done}.toString()+" / "+tasks.size,R.drawable.nav_tasks),
+        Triple("Reels today",usage[0].first.toString()+" / "+usage[0].second,R.drawable.studio_reels),
+        Triple("Shorts today",usage[1].first.toString()+" / "+usage[1].second,R.drawable.studio_reels),
+        Triple("Focus time",focusMinutes.toString()+"m",R.drawable.nav_focus)
+    )
+    metrics.chunked(2).forEach{row->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){row.forEach{(name,value,icon)->
+        StudioCard(modifier=Modifier.weight(1f),onClick=if(name=="Tasks today")onTask else onFocus){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Icon(painterResource(icon),null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(20.dp))
+            Spacer(Modifier.height(5.dp))
+            Text(name,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value,style=MaterialTheme.typography.headlineSmall)
+            Text(if(name=="Tasks today")"Keep moving" else if(name=="Focus time")"Today" else "Daily limit",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }}
+    }}}
     val history=remember(entries){runCatching{(5 downTo 0).map{offset->val mo=YearMonth.now().minusMonths(offset.toLong());val r=FinanceReport.monthly(entries.map{ReportEntry(EntryKind.valueOf(it.kind),it.amountPaise,it.category,it.createdAt)},mo,ZoneId.systemDefault());PlotPoint(mo.month.name.take(3),r.income/100.0,r.expenses/100.0)}}.getOrDefault(emptyList())}
     TrendChart("Cash flow",history,"Income","Expenses",format={Money.display((it*100).toLong())})
-    TextButton(onClick=onReports){Text("View financial reports")}
-    Text("Savings goal",style=MaterialTheme.typography.titleLarge)
-    Card(modifier=Modifier.fillMaxWidth(),onClick=onPlanning){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    StudioSecondary(onClick=onReports,modifier=Modifier.fillMaxWidth()){Text("View analytics")}
+    StudioSection("Savings goal","View",onPlanning)
+    StudioCard(modifier=Modifier.fillMaxWidth(),onClick=onPlanning){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         if(goal==null)Text("Create your first savings goal") else{Text(goal.name,style=MaterialTheme.typography.titleMedium);Text(Money.display(saved)+" of "+Money.display(goal.targetPaise));LinearProgressIndicator(progress={(saved.toDouble()/goal.targetPaise.coerceAtLeast(1)).toFloat().coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())}
     }}
-    Text("Recent transactions",style=MaterialTheme.typography.titleLarge)
-    if(entries.isEmpty())Text("No recorded transactions.")
-    entries.take(5).forEach{e->Card(Modifier.fillMaxWidth()){Row(Modifier.padding(14.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(e.title,style=MaterialTheme.typography.titleMedium);Text(e.category,style=MaterialTheme.typography.bodySmall)};Text((if(e.kind=="INCOME")"+" else "−")+Money.display(e.amountPaise),color=if(e.kind=="INCOME")MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)}}}
+    StudioSection("Recent transactions")
+    StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(horizontal=14.dp,vertical=5.dp)){
+        if(entries.isEmpty())Text("No recorded transactions.",modifier=Modifier.padding(vertical=9.dp),style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        entries.take(5).forEachIndexed{i,e->
+            if(i>0)HorizontalDivider(color=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.15f))
+            StudioRow(e.title,e.category+" · "+(if(e.kind=="INCOME")"Income" else "Expense"),(if(e.kind=="INCOME")"+" else "−")+Money.display(e.amountPaise))
+        }
+    }}
 }

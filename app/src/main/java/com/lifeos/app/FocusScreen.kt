@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,42 +69,46 @@ private fun usageReport(context:Context):UsageReport {
         }
     }
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Text("Digital discipline",style=MaterialTheme.typography.headlineMedium)
         FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            FilterChip(selected=section==0,onClick={section=0},label={Text("Focus timer")})
-            FilterChip(selected=section==1,onClick={section=1;refreshUsage()},label={Text("Screen time")})
-            FilterChip(selected=section==2,onClick={section=2},label={Text("Reels")})
+            StudioChip(selected=section==0,onClick={section=0},label={Text("Focus timer")})
+            StudioChip(selected=section==1,onClick={section=1;refreshUsage()},label={Text("Screen time")})
+            StudioChip(selected=section==2,onClick={section=2},label={Text("Reels")})
         }
         if(section==0){
-            Text("Private focus sessions.",style=MaterialTheme.typography.bodySmall)
-            if(active!=null){
-                val remaining=((active.endsAt-now).coerceAtLeast(0)+999)/1000
-                Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer)){Column(Modifier.padding(20.dp)){
-                    Text("Focus session")
-                    Text("%02d:%02d".format(remaining/60,remaining%60),style=MaterialTheme.typography.displayMedium)
-                    Text(tasks.firstOrNull{it.id==active.taskId}?.title?:"Personal focus")
-                    LinearProgressIndicator(progress={((now-active.startedAt).toDouble()/(active.endsAt-active.startedAt).toDouble()).coerceIn(0.0,1.0).toFloat()},modifier=Modifier.fillMaxWidth().padding(vertical=10.dp))
-                    Button(enabled=!busy,onClick={submit{repo.stopFocus(active.id)}}){Text("End session")}
-                }}
-            }else{
-                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){listOf(15,25,50).forEach{m->FilterChip(selected=minutes==m,onClick={minutes=m},label={Text("$m min")})}}
-                Box{OutlinedButton(onClick={menu=true}){Text(tasks.firstOrNull{it.id==taskId}?.title?:"No linked task")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){DropdownMenuItem(text={Text("No linked task")},onClick={taskId=null;menu=false});tasks.filter{!it.done}.forEach{t->DropdownMenuItem(text={Text(t.title)},onClick={taskId=t.id;menu=false})}}}
-                Button(enabled=!busy,onClick={submit{now=System.currentTimeMillis();repo.startFocus(minutes,taskId,now)}}){Text("Start focus")}
-            }
+            val remaining=active?.let{((it.endsAt-now).coerceAtLeast(0)+999)/1000}?:minutes*60L
+            StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
+                Text("Deep work",style=MaterialTheme.typography.titleMedium)
+                StudioTimerRing("%02d:%02d".format(remaining/60,remaining%60),if(active==null)"READY TO FOCUS" else "FOCUS IN PROGRESS",if(active==null).85f else (remaining*1000f/(active.endsAt-active.startedAt).coerceAtLeast(1)).coerceIn(0f,1f))
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(15,25,50).forEach{m->StudioChip(selected=minutes==m,onClick={minutes=m},enabled=active==null,label={Text("$m min")})}}
+                if(active==null){
+                    Box{StudioSecondary(onClick={menu=true}){Text(tasks.firstOrNull{it.id==taskId}?.title?:"No linked task")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){DropdownMenuItem(text={Text("No linked task")},onClick={taskId=null;menu=false});tasks.filter{!it.done}.forEach{t->DropdownMenuItem(text={Text(t.title)},onClick={taskId=t.id;menu=false})}}}
+                    StudioButton(enabled=!busy,onClick={submit{now=System.currentTimeMillis();repo.startFocus(minutes,taskId,now)}}){Text("Start focus")}
+                }else{
+                    Text(tasks.firstOrNull{it.id==active.taskId}?.title?:"Personal focus",style=MaterialTheme.typography.bodySmall)
+                    StudioButton(enabled=!busy,onClick={submit{repo.stopFocus(active.id)}}){Text("End session")}
+                }
+            }}
+            StudioSection("Session history")
+            StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(horizontal=14.dp,vertical=5.dp)){
+                val completed=sessions.filter{it.status!="RUNNING"}.take(30)
+                if(completed.isEmpty())Text("No focus sessions yet.",modifier=Modifier.padding(vertical=9.dp),style=MaterialTheme.typography.bodySmall)
+                completed.forEachIndexed{i,s->
+                    if(i>0)HorizontalDivider(color=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.15f))
+                    StudioRow(tasks.firstOrNull{it.id==s.taskId}?.title?:"Personal focus",s.status,((s.finishedAt?:s.startedAt)-s.startedAt).coerceAtLeast(0).div(60000).toString()+"m",R.drawable.nav_focus)
+                }
+            }}
             TrendChart("Weekly focus time",(6 downTo 0).map{offset->val day=LocalDate.now().minusDays(offset.toLong());PlotPoint(day.dayOfWeek.name.take(3),sessions.filter{it.finishedAt!=null&&java.time.Instant.ofEpochMilli(it.startedAt).atZone(ZoneId.systemDefault()).toLocalDate()==day}.sumOf{((it.finishedAt?:it.startedAt)-it.startedAt).coerceAtLeast(0)/60000}.toDouble())},"Focus minutes",line=true,format={it.toLong().toString()+" min"})
-            Text("Session history",style=MaterialTheme.typography.titleLarge)
-            sessions.filter{it.status!="RUNNING"}.take(30).forEach{s->Text(((s.finishedAt?:s.startedAt)-s.startedAt).coerceAtLeast(0).div(60000).toString()+" min · "+s.status+" · "+(tasks.firstOrNull{it.id==s.taskId}?.title?:"Personal focus"))}
         }else if(section==1){
             Text("Today's estimated app use",style=MaterialTheme.typography.titleLarge)
             Text("Read on demand from Android usage access. Only listed social apps are displayed; no raw events are saved or uploaded. This is total app time, not a reel count.",style=MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick={try{context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}catch(_:Exception){error="Open Android settings and search Usage access."}}){Text("Manage usage access")}
-            Button(onClick={refreshUsage()}){Text("Refresh statistics")}
+            StudioSecondary(onClick={try{context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}catch(_:Exception){error="Open Android settings and search Usage access."}}){Text("Manage usage access")}
+            StudioButton(onClick={refreshUsage()}){Text("Refresh statistics")}
             val current=report
             if(current==null)Text("Refresh to load statistics.")
             else if(!current.granted)Text("Usage access is disabled. Enable it in Android settings, then refresh.")
             else {TrendChart("Weekly social app time",current.week,"Minutes",line=true,format={it.toLong().toString()+" min"});current.entries.forEach{line->
                 val mins=line.millis/60000
-                Card(Modifier.fillMaxWidth()){Row(Modifier.padding(14.dp)){Text(line.name,Modifier.weight(1f));Text("${mins/60}h ${mins%60}m")}}
+                StudioCard(Modifier.fillMaxWidth()){Row(Modifier.padding(14.dp)){Text(line.name,Modifier.weight(1f));Text("${mins/60}h ${mins%60}m")}}
             }}
         }
         if(section==2)ReelScreen()

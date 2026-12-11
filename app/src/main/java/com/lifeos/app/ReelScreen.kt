@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -30,32 +32,35 @@ import com.lifeos.core.FocusSchedule
         confirmButton={TextButton(onClick={enabled=true;prefs.edit().putBoolean("enabled",true).apply();consent=false}){Text("Enable")}},
         dismissButton={TextButton(onClick={consent=false}){Text("Cancel")}})
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Text("Short-video guard",style=MaterialTheme.typography.headlineSmall)
-        Text("Less scrolling. More living.",style=MaterialTheme.typography.bodyMedium)
+        StudioHero{Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Text("🧠",fontSize=42.sp)
+            Text("Take control of your scroll",style=MaterialTheme.typography.titleMedium)
+            Text("Independent Reels and Shorts limits",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }}
         snapshot.forEach{(key,count,limit)->
-            Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)){
+            StudioCard(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainer)){
                 Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    Text(if(key=="ig")"Instagram Reels" else "YouTube Shorts",style=MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){StudioIcon(R.drawable.studio_reels);Text(if(key=="ig")"Instagram Reels" else "YouTube Shorts",style=MaterialTheme.typography.titleMedium)}
                     Text("$count / $limit",style=MaterialTheme.typography.headlineMedium,color=if(count>=limit)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                     LinearProgressIndicator(progress={(count.toFloat()/limit).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
-                    Text(if(count>=limit)"Blocked until midnight" else (limit-count).toString()+" remaining",style=MaterialTheme.typography.bodySmall)
+                    Text(if(count>=limit)"Blocked until midnight" else (limit-count).toString()+" remaining today",style=MaterialTheme.typography.bodySmall)
                 }
             }
         }
         Row{Column(Modifier.weight(1f)){Text("Enable guard");Text("Counter and daily blocking",style=MaterialTheme.typography.bodySmall)}
             Switch(checked=enabled,onCheckedChange={if(it)consent=true else{enabled=false;prefs.edit().putBoolean("enabled",false).apply()}})}
-        OutlinedButton(onClick={context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("Manage Android accessibility access")}
+        StudioSecondary(onClick={context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("Manage Android accessibility access")}
         Text("Set daily limits",style=MaterialTheme.typography.titleLarge)
         OutlinedTextField(ig,{ig=it.filter(Char::isDigit).take(5)},label={Text("Instagram Reels limit")},singleLine=true,modifier=Modifier.fillMaxWidth())
         OutlinedTextField(yt,{yt=it.filter(Char::isDigit).take(5)},label={Text("YouTube Shorts limit")},singleLine=true,modifier=Modifier.fillMaxWidth())
-        Button(onClick={val a=ig.toIntOrNull();val b=yt.toIntOrNull();if(a==null||b==null||a !in 1..10000||b !in 1..10000)error="Enter limits from 1 to 10000." else{ReelLocal.saveLimit(prefs,"ig",a);ReelLocal.saveLimit(prefs,"yt",b);tick++;error=""}}){Text("Save limits")}
+        StudioButton(onClick={val a=ig.toIntOrNull();val b=yt.toIntOrNull();if(a==null||b==null||a !in 1..10000||b !in 1..10000)error="Enter limits from 1 to 10000." else{ReelLocal.saveLimit(prefs,"ig",a);ReelLocal.saveLimit(prefs,"yt",b);tick++;error=""}}){Text("Save limits")}
         Text("Independent limits reset at midnight. Once reached, raising a limit takes effect tomorrow. Counts are estimates, not completed video views.",style=MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         Text("Scheduled focus restrictions",style=MaterialTheme.typography.titleLarge)
         Text("Block detected short-video viewers during your selected daily window, including overnight.",style=MaterialTheme.typography.bodySmall)
         OutlinedTextField(start,{start=it},label={Text("Start (HH:MM)")},singleLine=true,modifier=Modifier.fillMaxWidth())
         OutlinedTextField(end,{end=it},label={Text("End (HH:MM)")},singleLine=true,modifier=Modifier.fillMaxWidth())
-        Button(onClick={try{val s=FocusSchedule.parse(start);val e=FocusSchedule.parse(end);require(s!=e);prefs.edit().putInt("start",s).putInt("end",e).putBoolean("schedule",true).apply();schedule=true;error=""}catch(_:Exception){error="Enter two different valid HH:MM times."}}){Text(if(schedule)"Update schedule" else "Enable schedule")}
+        StudioButton(onClick={try{val s=FocusSchedule.parse(start);val e=FocusSchedule.parse(end);require(s!=e);prefs.edit().putInt("start",s).putInt("end",e).putBoolean("schedule",true).apply();schedule=true;error=""}catch(_:Exception){error="Enter two different valid HH:MM times."}}){Text(if(schedule)"Update schedule" else "Enable schedule")}
         if(schedule)TextButton(onClick={schedule=false;prefs.edit().putBoolean("schedule",false).apply()}){Text("Disable schedule")}
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
     }
