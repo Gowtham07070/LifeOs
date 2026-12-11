@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import com.lifeos.core.*
 import java.time.*
 import kotlinx.coroutines.delay
@@ -91,25 +92,33 @@ internal data class PlotPoint(val label:String,val first:Double,val second:Doubl
     val saved=goal?.let{g->moves.filter{it.goalId==g.id}.sumOf{it.deltaPaise}}?:0L
     val today=LocalDate.now()
     val focusMinutes=sessions.filter{it.finishedAt!=null&&Instant.ofEpochMilli(it.startedAt).atZone(ZoneId.systemDefault()).toLocalDate()==today}.sumOf{((it.finishedAt?:it.startedAt)-it.startedAt).coerceAtLeast(0)/60000}
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)){
-        StudioButton(onClick=onAdd,modifier=Modifier.weight(1f)){Icon(painterResource(R.drawable.studio_plus),null,Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("Add transaction")}
-        StudioSecondary(onClick=onTask,modifier=Modifier.weight(1f)){Icon(painterResource(R.drawable.nav_tasks),null,Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("New task")}
+    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    BoxWithConstraints(Modifier.fillMaxWidth()){
+        val stack=maxWidth<290.dp||LocalDensity.current.fontScale>1.3f
+        val metrics=listOf(
+            Triple("Tasks today",tasks.count{it.done}.toString()+" / "+tasks.size,R.drawable.nav_tasks),
+            Triple("Reels today",usage[0].first.toString()+" / "+usage[0].second,R.drawable.studio_reels),
+            Triple("Shorts today",usage[1].first.toString()+" / "+usage[1].second,R.drawable.studio_reels),
+            Triple("Focus time",focusMinutes.toString()+"m",R.drawable.nav_focus)
+        )
+        Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
+            if(stack){
+                StudioButton(onClick=onAdd,modifier=Modifier.fillMaxWidth()){Icon(painterResource(R.drawable.studio_plus),null,Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("Add transaction")}
+                StudioSecondary(onClick=onTask,modifier=Modifier.fillMaxWidth()){Icon(painterResource(R.drawable.nav_tasks),null,Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("New task")}
+                metrics.forEach{(name,value,icon)->HomeMetric(name,value,icon,Modifier.fillMaxWidth(),if(name=="Tasks today")onTask else onFocus)}
+            }else{
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    StudioButton(onClick=onAdd,modifier=Modifier.weight(1f)){Icon(painterResource(R.drawable.studio_plus),null,Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("Add transaction")}
+                    StudioSecondary(onClick=onTask,modifier=Modifier.weight(1f)){Icon(painterResource(R.drawable.nav_tasks),null,Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("New task")}
+                }
+                metrics.chunked(2).forEach{row->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                        row.forEach{(name,value,icon)->HomeMetric(name,value,icon,Modifier.weight(1f),if(name=="Tasks today")onTask else onFocus)}
+                    }
+                }
+            }
+        }
     }
-    val metrics=listOf(
-        Triple("Tasks today",tasks.count{it.done}.toString()+" / "+tasks.size,R.drawable.nav_tasks),
-        Triple("Reels today",usage[0].first.toString()+" / "+usage[0].second,R.drawable.studio_reels),
-        Triple("Shorts today",usage[1].first.toString()+" / "+usage[1].second,R.drawable.studio_reels),
-        Triple("Focus time",focusMinutes.toString()+"m",R.drawable.nav_focus)
-    )
-    metrics.chunked(2).forEach{row->Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){row.forEach{(name,value,icon)->
-        StudioCard(modifier=Modifier.weight(1f),onClick=if(name=="Tasks today")onTask else onFocus){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Icon(painterResource(icon),null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(20.dp))
-            Spacer(Modifier.height(5.dp))
-            Text(name,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value,style=MaterialTheme.typography.headlineSmall)
-            Text(if(name=="Tasks today")"Keep moving" else if(name=="Focus time")"Today" else "Daily limit",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        }}
-    }}}
     val history=remember(entries){runCatching{(5 downTo 0).map{offset->val mo=YearMonth.now().minusMonths(offset.toLong());val r=FinanceReport.monthly(entries.map{ReportEntry(EntryKind.valueOf(it.kind),it.amountPaise,it.category,it.createdAt)},mo,ZoneId.systemDefault());PlotPoint(mo.month.name.take(3),r.income/100.0,r.expenses/100.0)}}.getOrDefault(emptyList())}
     TrendChart("Cash flow",history,"Income","Expenses",format={Money.display((it*100).toLong())})
     StudioSecondary(onClick=onReports,modifier=Modifier.fillMaxWidth()){Text("View analytics")}
@@ -125,4 +134,17 @@ internal data class PlotPoint(val label:String,val first:Double,val second:Doubl
             StudioRow(e.title,e.category+" · "+(if(e.kind=="INCOME")"Income" else "Expense"),(if(e.kind=="INCOME")"+" else "−")+Money.display(e.amountPaise))
         }
     }}
+    }
+}
+
+@Composable private fun HomeMetric(name:String,value:String,icon:Int,modifier:Modifier,onClick:()->Unit){
+    StudioCard(modifier=modifier.heightIn(min=116.dp),onClick=onClick){
+        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Icon(painterResource(icon),null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(20.dp))
+            Spacer(Modifier.height(5.dp))
+            Text(name,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(value,style=MaterialTheme.typography.headlineSmall)
+            Text(if(name=="Tasks today")"Keep moving" else if(name=="Focus time")"Today" else "Daily limit",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

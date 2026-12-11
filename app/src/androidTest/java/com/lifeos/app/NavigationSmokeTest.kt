@@ -40,6 +40,43 @@ class NavigationSmokeTest {
         } finally { prefs.edit().putBoolean("v27_completed",previous).commit() }
     }
 
+    @Test fun homeCardsHaveSeparateBounds(){
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val context=instrumentation.targetContext
+        val device=UiDevice.getInstance(instrumentation)
+        val prefs=context.getSharedPreferences("permission_setup",android.content.Context.MODE_PRIVATE)
+        val previous=prefs.getBoolean("v27_completed",false)
+        prefs.edit().putBoolean("v27_completed",true).commit()
+        try{
+            context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            assertTrue(device.wait(Until.hasObject(By.text("LifeOS")),20000))
+            val labels=listOf("Add transaction","New task","Tasks today","Reels today","Shorts today","Focus time")
+            val seen=mutableSetOf<String>()
+            var compared=0
+            repeat(8){
+                device.waitForIdle()
+                val bounds=labels.mapNotNull{label->
+                    var node=device.findObject(By.text(label))
+                    while(node!=null&&!node.isClickable)node=node.parent
+                    node?.visibleBounds?.takeIf{it.width()>0&&it.height()>0}?.let{label to it}
+                }
+                seen.addAll(bounds.map{it.first})
+                for(i in bounds.indices)for(j in i+1 until bounds.size){
+                    val (a,x)=bounds[i];val (b,y)=bounds[j]
+                    val hGap=maxOf(y.left-x.right,x.left-y.right)
+                    val vGap=maxOf(y.top-x.bottom,x.top-y.bottom)
+                    // Distinct actions/cards must have a positive gap on at least one axis.
+                    assertTrue("Home cards touch or overlap: "+a+" / "+b,hGap>0||vGap>0)
+                    compared++
+                }
+                if(seen.containsAll(labels)&&compared>0)return
+                device.swipe(device.displayWidth/2,device.displayHeight*72/100,device.displayWidth/2,device.displayHeight*35/100,25)
+            }
+            assertTrue("Not all Home cards reached: "+seen,seen.containsAll(labels))
+            assertTrue("No visible card pairs compared",compared>0)
+        }finally{prefs.edit().putBoolean("v27_completed",previous).commit()}
+    }
+
     @Test fun firstLaunchRequiresPermissionChecklist(){
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val context=instrumentation.targetContext
