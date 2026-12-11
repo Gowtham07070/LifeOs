@@ -325,7 +325,24 @@ class MainActivity : FragmentActivity() {
             confirmButton={TextButton(enabled=!busy,onClick={perform { repo.removeEntry(row); if(editing?.id==row.id) resetEntry(); deleting=null }}){Text("Delete")}},
             dismissButton={TextButton(enabled=!busy,onClick={deleting=null}){Text("Cancel")}})
     }
-    Scaffold(contentWindowInsets=WindowInsets(0,0,0,0),bottomBar={ NavigationBar(windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.heightIn(min=80.dp)) { listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); showAccounts=false; showPlanning=false; showBills=false; showInbox=false; showReports=false; error=""},icon={Text(listOf("⌂","₹","✓","◷","⚙")[i],modifier=Modifier.semantics{contentDescription="Open "+label})},label={Text(label,maxLines=1,overflow=TextOverflow.Ellipsis)},alwaysShowLabel=true,enabled=!busy) } } }) { padding ->
+    Scaffold(contentWindowInsets=WindowInsets(0,0,0,0),bottomBar={
+        Surface(color=MaterialTheme.colorScheme.surfaceContainer,tonalElevation=3.dp){
+            Row(Modifier.fillMaxWidth().selectableGroup().padding(horizontal=4.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically){
+                listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed{i,label->
+                    val selected=tab==i
+                    val tint=if(selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    Column(Modifier.weight(1f).heightIn(min=64.dp).selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={tab=i;resetEntry();showAccounts=false;showPlanning=false;showBills=false;showInbox=false;showReports=false;error=""}).padding(vertical=5.dp,horizontal=1.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                        Box(Modifier.background(if(selected)MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, CircleShape).padding(horizontal=12.dp,vertical=4.dp),contentAlignment=Alignment.Center){
+                            Text(listOf("⌂","₹","✓","◷","⚙")[i],style=MaterialTheme.typography.titleLarge,color=tint,modifier=Modifier.semantics{contentDescription="Open "+label})
+                        }
+                        Spacer(Modifier.height(3.dp))
+                        Text(label,style=MaterialTheme.typography.labelSmall,color=tint,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentAlignment=Alignment.TopCenter){
         val sidePadding=if(maxWidth<360.dp)12.dp else if(maxWidth<600.dp)16.dp else 24.dp
         LazyColumn(Modifier.widthIn(max=760.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=sidePadding),verticalArrangement=Arrangement.spacedBy(12.dp)) {

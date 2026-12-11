@@ -1,3 +1,3 @@
-# Xiaomi physical test
+# Xiaomi physical device test
 
-Android 12 M2010J19CI, 1080x2340, 440 dpi, default font. V0.21 installed, cold launch success; Home, Finance, Tasks, Focus and Settings navigation verified via ADB UI tree. Bottom label visible height was only 10 pixels. Root safe drawing insets and a single inset owner for navigation were added; retest required. V0.22 CI APK upgrade rejected because ephemeral GitHub debug signatures differ. Never clear existing data without consent. Use a consistent owner-controlled signing key for subsequent test APKs.
+V0.21 launched and all primary screens responded. V0.22 signed with persistent laptop-owned test key and installed; original debug install removed with owner permission. Fresh UIAutomator dump still showed 10 px of navigation labels at 440 dpi after safeDrawing inset change. V0.23 replaces Material navigation with a simple wrapping, minimum-height selectable row; physical and compact-screen verification pending. Use the same local test key for subsequent updates. Do not clear the app data.
