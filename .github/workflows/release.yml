@@ -1,0 +1,60 @@
+name: Owner-signed Android release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare owner-controlled release configuration
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.LIFEOS_KEYSTORE_B64 }}
+          FIREBASE_B64: ${{ secrets.LIFEOS_FIREBASE_CONFIG_B64 }}
+          LIFEOS_STORE_PASSWORD: ${{ secrets.LIFEOS_STORE_PASSWORD }}
+          LIFEOS_KEY_ALIAS: ${{ secrets.LIFEOS_KEY_ALIAS }}
+          LIFEOS_KEY_PASSWORD: ${{ secrets.LIFEOS_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_B64 FIREBASE_B64 LIFEOS_STORE_PASSWORD LIFEOS_KEY_ALIAS LIFEOS_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then echo "Required owner secret missing: $name"; exit 1; fi
+          done
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/lifeos-release.jks"
+          printf '%s' "$FIREBASE_B64" | base64 --decode > app/google-services.json
+          echo "LIFEOS_STORE_FILE=$RUNNER_TEMP/lifeos-release.jks" >> "$GITHUB_ENV"
+      - name: Compile and sign
+        env:
+          LIFEOS_STORE_PASSWORD: ${{ secrets.LIFEOS_STORE_PASSWORD }}
+          LIFEOS_KEY_ALIAS: ${{ secrets.LIFEOS_KEY_ALIAS }}
+          LIFEOS_KEY_PASSWORD: ${{ secrets.LIFEOS_KEY_PASSWORD }}
+        run: gradle :core:smokeTest :app:lintRelease :app:assembleRelease --stacktrace
+      - name: Verify APK signature and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-output
+          cp app/build/outputs/apk/release/app-release.apk release-output/LifeOS-release.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs release-output/LifeOS-release.apk
+          (cd release-output && sha256sum LifeOS-release.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LifeOS-owner-signed-release
+          path: release-output/
+      - name: Remove temporary signing files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/lifeos-release.jks" app/google-services.json

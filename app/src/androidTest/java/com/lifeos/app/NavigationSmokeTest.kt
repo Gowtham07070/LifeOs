@@ -1,0 +1,30 @@
+package com.lifeos.app
+
+import android.content.Intent
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class NavigationSmokeTest {
+    @Test fun appOpensAndPrimaryNavigationResponds(){
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val context=instrumentation.targetContext
+        val device=UiDevice.getInstance(instrumentation)
+        context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        assertTrue("LifeOS should open",device.wait(Until.hasObject(By.text("LifeOS")),20000))
+        for(tab in listOf("Finance","Tasks","Focus","Settings")){
+            val button=device.wait(Until.findObject(By.text(tab)),10000)
+            assertNotNull("Missing navigation: "+tab,button)
+            button.click()
+            device.waitForIdle()
+            val expected=when(tab){"Finance"->"Ledger";"Tasks"->"Personal";"Focus"->"Focus timer";else->"Appearance"}
+            assertTrue("Missing section: "+expected,device.wait(Until.hasObject(By.text(expected)),10000))
+        }
+    }
+}

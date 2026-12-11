@@ -14,3 +14,7 @@ local.properties
 node_modules/
 .firebase/
 firestore-debug.log
+
+release-output/
+*.p12
+*.pkcs12

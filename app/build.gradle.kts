@@ -7,10 +7,25 @@ plugins {
 if (file("google-services.json").isFile) {
     apply(plugin = "com.google.gms.google-services")
 }
+val releaseSigning = listOf("LIFEOS_STORE_FILE","LIFEOS_STORE_PASSWORD","LIFEOS_KEY_ALIAS","LIFEOS_KEY_PASSWORD").all{!System.getenv(it).isNullOrBlank()}
 android {
+    signingConfigs {
+        if(releaseSigning)create("production"){
+            storeFile=file(System.getenv("LIFEOS_STORE_FILE"))
+            storePassword=System.getenv("LIFEOS_STORE_PASSWORD")
+            keyAlias=System.getenv("LIFEOS_KEY_ALIAS")
+            keyPassword=System.getenv("LIFEOS_KEY_PASSWORD")
+        }
+    }
+    buildTypes {
+        getByName("release"){
+            if(releaseSigning)signingConfig=signingConfigs.getByName("production")
+            isMinifyEnabled=false
+        }
+    }
     namespace = "com.lifeos.app"
     compileSdk = 35
-    defaultConfig { applicationId = "com.lifeos.app"; minSdk = 29; targetSdk = 35; versionCode = 20; versionName = "0.20.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    defaultConfig { applicationId = "com.lifeos.app"; minSdk = 29; targetSdk = 35; versionCode = 21; versionName = "0.21.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
@@ -18,6 +33,7 @@ android {
 dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     implementation(project(":core"))
     implementation(platform("com.google.firebase:firebase-bom:33.16.0"))
     implementation("com.google.firebase:firebase-auth")

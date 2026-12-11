@@ -42,6 +42,29 @@ class OfflineLedgerTest {
         repo.habits.archive(habit.id);assertFalse(repo.habits.habits.first().single().active)
     }
 
+    @Test fun legacyV1VaultMigratesWithoutDataLoss()=runBlocking{
+        val factory=SupportOpenHelperFactory(key.copyOf())
+        val config=androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context).name(name).callback(object:androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(1){
+            override fun onCreate(sql:androidx.sqlite.db.SupportSQLiteDatabase){
+                sql.execSQL("CREATE TABLE expenses (id TEXT NOT NULL PRIMARY KEY,title TEXT NOT NULL,amountPaise INTEGER NOT NULL,createdAt INTEGER NOT NULL)")
+                sql.execSQL("CREATE TABLE tasks (id TEXT NOT NULL PRIMARY KEY,title TEXT NOT NULL,done INTEGER NOT NULL,revision INTEGER NOT NULL)")
+                sql.execSQL("CREATE TABLE outbox (id TEXT NOT NULL PRIMARY KEY,entityId TEXT NOT NULL,entityType TEXT NOT NULL,operation TEXT NOT NULL,createdAt INTEGER NOT NULL,revision INTEGER NOT NULL)")
+                sql.execSQL("INSERT INTO expenses VALUES ('legacy','Legacy expense',25050,1)")
+                sql.execSQL("INSERT INTO tasks VALUES ('task','Legacy task',1,0)")
+                sql.execSQL("INSERT INTO outbox VALUES ('op','legacy','PRIVATE_EXPENSE','CREATE',1,0)")
+            }
+            override fun onUpgrade(sql:androidx.sqlite.db.SupportSQLiteDatabase,oldVersion:Int,newVersion:Int){error("Unexpected fixture upgrade")}
+        }).build()
+        val legacy=factory.create(config)
+        try{legacy.writableDatabase.query("SELECT COUNT(*) FROM expenses").use{assertTrue(it.moveToFirst())}}finally{legacy.close()}
+        val store=open().also{db=it};val repo=LifeRepository(store)
+        val entry=repo.expenses.first().single()
+        assertEquals("legacy",entry.id);assertEquals(25050L,entry.amountPaise);assertEquals("EXPENSE",entry.kind);assertNull(entry.accountId)
+        assertEquals("DONE",repo.tasks.first().single().status)
+        assertEquals(1,repo.pending.first())
+        assertTrue(repo.habits.habits.first().isEmpty())
+    }
+
     @Test fun guardedSnapshotReplacementRejectsLocalChanges()=runBlocking{
         val repo=LifeRepository(open().also{db=it})
         val password="sample-test-recovery-phrase".toCharArray()
