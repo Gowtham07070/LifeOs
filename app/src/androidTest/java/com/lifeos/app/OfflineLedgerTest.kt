@@ -42,6 +42,24 @@ class OfflineLedgerTest {
         repo.habits.archive(habit.id);assertFalse(repo.habits.habits.first().single().active)
     }
 
+    @Test fun guardedSnapshotReplacementRejectsLocalChanges()=runBlocking{
+        val repo=LifeRepository(open().also{db=it})
+        val password="sample-test-recovery-phrase".toCharArray()
+        repo.saveEntry(null,"Initial","10",EntryKind.EXPENSE,"Other")
+        val snapshot=repo.backup.snapshotBytes()
+        val baseline=repo.backup.digest(snapshot);snapshot.fill(0)
+        val envelope=repo.backup.export(password)
+        repo.saveEntry(null,"Later","20",EntryKind.EXPENSE,"Other")
+        assertTrue(runCatching{repo.backup.importSnapshot(envelope,password,baseline){true}}.isFailure)
+        assertEquals(2,repo.expenses.first().size)
+        val current=repo.backup.snapshotBytes();val digest=repo.backup.digest(current);current.fill(0)
+        assertTrue(runCatching{repo.backup.importSnapshot(envelope,password,digest){false}}.isFailure)
+        assertEquals(2,repo.expenses.first().size)
+        repo.backup.importSnapshot(envelope,password,digest){true}
+        assertEquals("Initial",repo.expenses.first().single().title)
+        password.fill(' ');envelope.fill(0)
+    }
+
     @Test fun encryptedBackupRestoresOnlyEmptyVault()=runBlocking{
         val repo=LifeRepository(open().also{db=it})
         repo.saveEntry(null,"Lunch","250",EntryKind.EXPENSE,"Food")

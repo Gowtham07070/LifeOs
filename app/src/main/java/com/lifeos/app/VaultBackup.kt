@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 
 class VaultBackup(private val db:LifeDatabase){
     companion object{
@@ -25,16 +26,14 @@ class VaultBackup(private val db:LifeDatabase){
         }
     }
     private fun quote(name:String)="\""+name.replace("\"","\"\"")+"\""
-    suspend fun export(password:CharArray):ByteArray=withContext(Dispatchers.IO){
-        val plain=db.withTransaction{
-            val sql=db.openHelper.writableDatabase
+    private fun snapshot(sql:SupportSQLiteDatabase):ByteArray{
             require(sql.version==SCHEMA)
             val data=JSONObject()
             var total=0
             for(table in tables){
-                val cols=columns(sql,table)
+                val cols=columns(sql,table).sortedBy{it.name}
                 val rows=JSONArray()
-                sql.query("SELECT "+cols.joinToString(","){quote(it.name)}+" FROM "+quote(table)).use{c->
+                sql.query("SELECT "+cols.joinToString(","){quote(it.name)}+" FROM "+quote(table)+" ORDER BY "+cols.joinToString(","){quote(it.name)}).use{c->
                     while(c.moveToNext()){
                         require(++total<=MAX_ROWS)
                         val row=JSONArray()
@@ -49,11 +48,16 @@ class VaultBackup(private val db:LifeDatabase){
                 }
                 data.put(table,JSONObject().put("columns",JSONArray(cols.map{it.name})).put("rows",rows))
             }
-            JSONObject().put("schema",SCHEMA).put("tables",data).toString().toByteArray(Charsets.UTF_8)
-        }
+            return JSONObject().put("schema",SCHEMA).put("tables",data).toString().toByteArray(Charsets.UTF_8)
+    }
+    internal fun digest(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString(""){"%02x".format(it)}
+    internal suspend fun snapshotBytes():ByteArray=withContext(Dispatchers.IO){db.withTransaction{snapshot(db.openHelper.writableDatabase)}}
+    suspend fun export(password:CharArray):ByteArray=withContext(Dispatchers.IO){
+        val plain=snapshotBytes()
         try{BackupCipher.encrypt(plain,password)}finally{plain.fill(0)}
     }
-    suspend fun restore(envelope:ByteArray,password:CharArray)=withContext(Dispatchers.IO){
+    suspend fun restore(envelope:ByteArray,password:CharArray){importSnapshot(envelope,password,null){true}}
+    internal suspend fun importSnapshot(envelope:ByteArray,password:CharArray,expected:String?,authorized:()->Boolean):String=withContext(Dispatchers.IO){
         val plain=BackupCipher.decrypt(envelope,password)
         try{
             val root=JSONObject(String(plain,Charsets.UTF_8))
@@ -65,13 +69,21 @@ class VaultBackup(private val db:LifeDatabase){
             db.withTransaction{
                 val sql=db.openHelper.writableDatabase
                 require(sql.version==SCHEMA)
-                for(table in tables)sql.query("SELECT COUNT(*) FROM "+quote(table)).use{c->check(c.moveToFirst()&&c.getLong(0)==0L){"Restore requires an empty vault"}}
+                check(authorized()){"Account changed"}
+                if(expected==null){for(table in tables)sql.query("SELECT COUNT(*) FROM "+quote(table)).use{c->check(c.moveToFirst()&&c.getLong(0)==0L){"Restore requires an empty vault"}}}
+                else {
+                    val current=snapshot(sql)
+                    try{check(digest(current)==expected){"Local records changed during sync"}}finally{current.fill(0)}
+                    for(table in tables.asReversed())sql.execSQL("DELETE FROM "+quote(table))
+                }
                 var total=0
                 for(table in importTables){
                     val spec=data.getJSONObject(table)
-                    val cols=columns(sql,table)
+                    val actual=columns(sql,table)
                     val stored=spec.getJSONArray("columns")
-                    require(stored.length()==cols.size&&cols.indices.all{stored.getString(it)==cols[it].name})
+                    val names=(0 until stored.length()).map{stored.getString(it)}
+                    require(names.size==actual.size&&names.toSet()==actual.map{it.name}.toSet())
+                    val cols=names.map{name->actual.single{it.name==name}}
                     val rows=spec.getJSONArray("rows")
                     val insert="INSERT INTO "+quote(table)+" ("+cols.joinToString(","){quote(it.name)}+") VALUES ("+cols.joinToString(","){"?"}+")"
                     for(i in 0 until rows.length()){
@@ -90,6 +102,9 @@ class VaultBackup(private val db:LifeDatabase){
                         sql.execSQL(insert,args)
                     }
                 }
+                check(authorized()){"Account changed"}
+                val restored=snapshot(sql)
+                try{digest(restored)}finally{restored.fill(0)}
             }
         }finally{plain.fill(0)}
     }

@@ -11,6 +11,7 @@ import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
+import com.lifeos.core.BackupCipher
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -22,7 +23,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal class VaultSyncConflict:Exception("Cloud snapshot exists on another device or changed")
+internal class VaultSyncConflict:Exception("Both local and remote snapshots changed; export local backup before reconciliation")
 internal object DeviceSecret {
     @Synchronized private fun key(alias:String):SecretKey {
         val ks=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
@@ -80,35 +81,73 @@ internal class CloudVault(private val context:Context){
     }
     suspend fun upload()=uploadMutex.withLock {
         val uid=owner?:return@withLock
-        if(!enabled||auth.currentUser?.uid!=uid)return@withLock
+        fun authorized()=enabled&&auth.currentUser?.uid==uid&&owner==uid
+        if(!authorized())return@withLock
         val encoded=prefs.getString("secret",null)?:error("Recovery key unavailable")
         val bytes=DeviceSecret.open(alias,encoded,uid)
         val password=String(bytes,Charsets.UTF_8).toCharArray();bytes.fill(0)
-        val blob=try{(context.applicationContext as LifeOSApplication).repository.backup.export(password)}finally{password.fill(' ')}
+        val backup=(context.applicationContext as LifeOSApplication).repository.backup
+        val local=backup.snapshotBytes()
         try{
-            require(blob.size<=700000){"Snapshot too large for free single-document backup"}
+            val digest=backup.digest(local)
             val db=CloudStore.get(app);val ref=db.collection("vault_backups").document(uid)
-            val dev=device();val expected=prefs.getLong("revision",0)
-            val operation=prefs.getString("operation",null)?:UUID.randomUUID().toString().also{check(prefs.edit().putString("operation",it).commit())}
-            val newRev=db.runTransaction{tx->
-                check(enabled && auth.currentUser?.uid==uid && owner==uid)
-                val old=tx.get(ref)
-                val rev=old.getLong("revision")?:0L
-                if(old.exists()&&old.getString("device")==dev&&old.getString("operation")==operation&&rev==expected+1)return@runTransaction rev
-                if(rev!=expected||(old.exists()&&old.getString("device")!=dev))throw VaultSyncConflict()
-                tx.set(ref,mapOf("ciphertext" to Blob.fromBytes(blob),"revision" to rev+1,"device" to dev,"operation" to operation,"updatedAt" to FieldValue.serverTimestamp()))
-                rev+1
-            }.await()
-            check(prefs.edit().putLong("revision",newRev).remove("operation").putString("status","Encrypted snapshot uploaded").commit())
-        }finally{blob.fill(0)}
+            val dev=device()
+            var expected=prefs.getLong("revision",0)
+            var baseline=prefs.getString("baseline",null)
+            val remote=ref.get(Source.SERVER).await()
+            check(authorized())
+            val revision=remote.getLong("revision")?:0L
+            val remoteBlob=remote.getBlob("ciphertext")?.toBytes()
+            try{
+                if(remote.exists()){
+                    require(remoteBlob!=null)
+                    if(revision!=expected || baseline==null){
+                        val plain=BackupCipher.decrypt(remoteBlob,password)
+                        val remoteDigest=try{backup.digest(plain)}finally{plain.fill(0)}
+                        val pending=prefs.getString("operation",null)
+                        if(digest==remoteDigest){
+                            baseline=digest;expected=revision
+                            check(prefs.edit().putLong("revision",revision).putString("baseline",digest).remove("operation").remove("operationDigest").commit())
+                        }else if(pending!=null&&remote.getString("operation")==pending&&remoteDigest==prefs.getString("operationDigest",null)){
+                            baseline=remoteDigest;expected=revision
+                            check(prefs.edit().putLong("revision",revision).putString("baseline",remoteDigest).remove("operation").remove("operationDigest").commit())
+                        }else if(baseline!=null&&digest==baseline&&revision>expected){
+                            val imported=backup.importSnapshot(remoteBlob,password,digest){authorized()}
+                            check(prefs.edit().putLong("revision",revision).putString("baseline",imported).remove("operation").remove("operationDigest").putString("status","Encrypted cloud changes applied").commit())
+                            return@withLock
+                        }else throw VaultSyncConflict()
+                    }
+                }else if(expected!=0L||baseline!=null)throw VaultSyncConflict()
+                if(remote.exists()&&baseline==digest){
+                    prefs.edit().putString("status","Up to date").apply()
+                    return@withLock
+                }
+                val encrypted=BackupCipher.encrypt(local,password)
+                try{
+                    require(encrypted.size<=700000){"Snapshot too large for single-document sync"}
+                    val operation=UUID.randomUUID().toString()
+                    check(prefs.edit().putString("operation",operation).putString("operationDigest",digest).commit())
+                    val newRev=db.runTransaction{tx->
+                        check(authorized())
+                        val old=tx.get(ref);val current=old.getLong("revision")?:0L
+                        if(current!=expected)throw VaultSyncConflict()
+                        tx.set(ref,mapOf("ciphertext" to Blob.fromBytes(encrypted),"revision" to current+1,"device" to dev,"operation" to operation,"updatedAt" to FieldValue.serverTimestamp()))
+                        current+1
+                    }.await()
+                    check(prefs.edit().putLong("revision",newRev).putString("baseline",digest).remove("operation").remove("operationDigest").putString("status","Encrypted changes synced").commit())
+                }finally{encrypted.fill(0)}
+            }finally{remoteBlob?.fill(0)}
+        }finally{local.fill(0);password.fill(' ')}
     }
-    suspend fun restore(uid:String,password:CharArray){
-        require(auth.currentUser?.uid==uid && (owner==null||owner==uid))
+    suspend fun restore(uid:String,password:CharArray)=uploadMutex.withLock {
+        require(auth.currentUser?.uid==uid&&(owner==null||owner==uid))
         val snapshot=CloudStore.get(app).collection("vault_backups").document(uid).get(Source.SERVER).await()
         check(auth.currentUser?.uid==uid)
         val blob=snapshot.getBlob("ciphertext")?.toBytes()?:error("No backup")
-        try{(context.applicationContext as LifeOSApplication).repository.backup.restore(blob,password)}finally{blob.fill(0)}
-        // Restoring never grants this device writer ownership or overwrites a cloud snapshot.
+        try{
+            val imported=(context.applicationContext as LifeOSApplication).repository.backup.importSnapshot(blob,password,null){auth.currentUser?.uid==uid&&(owner==null||owner==uid)}
+            check(prefs.edit().putString("owner",uid).putLong("revision",snapshot.getLong("revision")!!).putString("baseline",imported).remove("operation").remove("operationDigest").putString("status","Cloud snapshot restored; enable sync to continue").commit())
+        }finally{blob.fill(0)}
     }
     fun recordStatus(value:String){prefs.edit().putString("status",value).apply()}
 }
@@ -118,6 +157,7 @@ class VaultSyncWorker(context:Context,params:WorkerParameters):CoroutineWorker(c
         if(!vault.enabled)return Result.success()
         return try{vault.upload();Result.success()}
         catch(e:CancellationException){throw e}
-        catch(e:Exception){vault.recordStatus("Upload paused or unavailable; check account, size and cloud revision.");if(runAttemptCount<3)Result.retry() else Result.failure()}
+        catch(e:VaultSyncConflict){vault.recordStatus("Conflict: local and cloud snapshots differ. Neither was overwritten. Export local backup before reconciliation.");Result.failure()}
+        catch(e:Exception){vault.recordStatus("Sync paused or unavailable; check account, password, size and cloud revision.");if(runAttemptCount<3)Result.retry() else Result.failure()}
     }
 }

@@ -59,8 +59,8 @@ test('encrypted backup owner and compare-and-set rules',async()=>{
   await assertSucceeds(setDoc(ref(a),payload));
   await assertFails(getDoc(ref(b)));
   await assertFails(updateDoc(ref(a),{revision:3,updatedAt:serverTimestamp()}));
-  await assertFails(updateDoc(ref(a),{revision:2,device:'other',updatedAt:serverTimestamp()}));
-  await assertSucceeds(updateDoc(ref(a),{revision:2,operation:'op2',updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(ref(a),{revision:2,device:'other',operation:'op2',updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(ref(a),{revision:2,operation:'stale',updatedAt:serverTimestamp()}));
  }finally{await env.cleanup();}
 });
 

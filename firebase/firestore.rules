@@ -88,8 +88,7 @@ service cloud.firestore {
       allow get: if signed() && uid() == id;
       allow list, delete: if false;
       allow create: if validBackup() && request.resource.data.revision == 1;
-      allow update: if validBackup() && request.resource.data.revision == resource.data.revision + 1
-        && request.resource.data.device == resource.data.device;
+      allow update: if validBackup() && request.resource.data.revision == resource.data.revision + 1;
     }
     function company(id) { return get(/databases/$(database)/documents/companies/$(id)).data; }
     function companyOwner(id) { return signed() && company(id).ownerUid == uid(); }
