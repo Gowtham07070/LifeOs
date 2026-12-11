@@ -91,7 +91,94 @@ service cloud.firestore {
       allow update: if validBackup() && request.resource.data.revision == resource.data.revision + 1
         && request.resource.data.device == resource.data.device;
     }
-    // No plaintext private finance or company records are writable.
+    function company(id) { return get(/databases/$(database)/documents/companies/$(id)).data; }
+    function companyOwner(id) { return signed() && company(id).ownerUid == uid(); }
+    function memberRecord(id, who) { return get(/databases/$(database)/documents/company_memberships/$(id + '~' + who)).data; }
+    function companyMember(id, who) {
+      return company(id).ownerUid == who || (exists(/databases/$(database)/documents/company_memberships/$(id + '~' + who)) && memberRecord(id,who).status == 'ACCEPTED');
+    }
+    function companyAccess(id) { return signed() && companyMember(id,uid()); }
+    match /company_memberships/{mid} {
+      function related() { return signed() && (resource.data.memberUid == uid() || resource.data.ownerUid == uid()); }
+      allow get: if related();
+      allow list: if related() && request.query.limit <= 100;
+      allow create: if signed()
+        && request.resource.data.keys().hasOnly(['companyId','ownerUid','memberUid','status','updatedAt'])
+        && request.resource.data.companyId is string && request.resource.data.companyId.size() <= 64
+        && companyOwner(request.resource.data.companyId)
+        && request.resource.data.ownerUid == uid()
+        && validUid(request.resource.data.memberUid) && request.resource.data.memberUid != uid()
+        && profileExists(request.resource.data.memberUid)
+        && mid == request.resource.data.companyId + '~' + request.resource.data.memberUid
+        && request.resource.data.status == 'PENDING' && request.resource.data.updatedAt == request.time;
+      allow update: if related()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && ((resource.data.status == 'PENDING' && (
+             (uid() == resource.data.memberUid && request.resource.data.status in ['ACCEPTED','DECLINED'])
+             || (uid() == resource.data.ownerUid && request.resource.data.status == 'REVOKED')))
+          || (resource.data.status == 'ACCEPTED' && request.resource.data.status == 'REVOKED'));
+      allow delete: if false;
+    }
+    match /companies/{id} {
+      allow get: if signed() && (resource.data.ownerUid == uid() ||
+        (exists(/databases/$(database)/documents/company_memberships/$(id + '~' + uid())) &&
+          memberRecord(id,uid()).status in ['PENDING','ACCEPTED']));
+      allow list: if signed() && resource.data.ownerUid == uid() && request.query.limit <= 100;
+      allow create: if signed() && id.size() <= 64
+        && request.resource.data.keys().hasOnly(['ownerUid','name','createdAt'])
+        && request.resource.data.ownerUid == uid() && profileExists(uid())
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+      match /expenses/{eid} {
+        function money(v) { return v is int && v >= 0 && v <= 100000000000; }
+        function emptySlot(s) { return s.uid == null && s.amount == 0 && s.paid == 0; }
+        function validSlot(s) {
+          return s is map && s.keys().hasOnly(['uid','amount','paid'])
+            && money(s.amount) && money(s.paid) && s.paid <= s.amount
+            && (emptySlot(s) || (validUid(s.uid) && companyMember(id,s.uid)));
+        }
+        function unique(a,b) { return a.uid == null || b.uid == null || a.uid != b.uid; }
+        function validAllocation(d) {
+          return validSlot(d.s1) && validSlot(d.s2) && validSlot(d.s3) && validSlot(d.s4)
+            && unique(d.s1,d.s2) && unique(d.s1,d.s3) && unique(d.s1,d.s4)
+            && unique(d.s2,d.s3) && unique(d.s2,d.s4) && unique(d.s3,d.s4)
+            && d.s1.paid == 0 && d.s2.paid == 0 && d.s3.paid == 0 && d.s4.paid == 0
+            && d.s1.amount + d.s2.amount + d.s3.amount + d.s4.amount == d.amount;
+        }
+        function paidOnly(before,after,payer) {
+          return before.uid != null && before.uid != payer
+            && after.diff(before).affectedKeys().hasOnly(['paid'])
+            && money(after.paid) && after.paid > before.paid && after.paid <= before.amount;
+        }
+        function repayment(b,a) {
+          let changed = a.diff(b).affectedKeys();
+          return (changed.hasOnly(['s1','updatedAt']) && paidOnly(b.s1,a.s1,b.payerUid))
+            || (changed.hasOnly(['s2','updatedAt']) && paidOnly(b.s2,a.s2,b.payerUid))
+            || (changed.hasOnly(['s3','updatedAt']) && paidOnly(b.s3,a.s3,b.payerUid))
+            || (changed.hasOnly(['s4','updatedAt']) && paidOnly(b.s4,a.s4,b.payerUid));
+        }
+        allow get: if companyAccess(id);
+        allow list: if companyAccess(id) && request.query.limit <= 100;
+        allow create: if companyAccess(id)
+          && request.resource.data.keys().hasOnly(['title','payerUid','amount','split','s1','s2','s3','s4','createdAt','updatedAt'])
+          && request.resource.data.payerUid == uid()
+          && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 200
+          && money(request.resource.data.amount) && request.resource.data.amount > 0
+          && request.resource.data.split == false
+          && emptySlot(request.resource.data.s1) && emptySlot(request.resource.data.s2) && emptySlot(request.resource.data.s3) && emptySlot(request.resource.data.s4)
+          && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+        allow update: if companyAccess(id) && resource.data.payerUid == uid()
+          && request.resource.data.updatedAt == request.time
+          && ((!resource.data.split && request.resource.data.split == true
+             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['split','s1','s2','s3','s4','updatedAt'])
+             && validAllocation(request.resource.data))
+            || (resource.data.split && repayment(resource.data,request.resource.data)));
+        allow delete: if false;
+      }
+    }
+    // No plaintext personal finance is writable.
     match /{document=**} { allow read, write: if false; }
   }
 }

@@ -393,7 +393,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
             if(tab==2 && taskSection==0) item { AdvancedTasksScreen(repo) }
-            if(tab==2 && taskSection==1) item { CompanyScreen(repo.company) }
+            if(tab==2 && taskSection==1) item { CompanyScreen(repo.company); HorizontalDivider(); CloudCompanyScreen() }
             if(tab==2 && taskSection==2) item { CloudFriendsScreen() }
             if(tab==2 && taskSection==3) item { HabitScreen(repo.habits) }
             if(tab==3) item { FocusScreen(repo) }

@@ -1,0 +1,3 @@
+# Online company collaboration
+
+Company owners create a workspace, invite by UID and can revoke access. Invited users explicitly accept; active membership is checked by server rules on every expense read and write. Members record expenses they actually paid. Payer allocates once (equal/custom, up to four active participants), exact integer-paise sum validated by rules. Only payer confirms repayment against a share, bounded by amount. No actual transfers. Online only; local company drafts never uploaded automatically. No workspace task workflow, member role delegation, expense correction or offline company queue yet. Firestore emulator rules tests included; deployment and live validation pending.

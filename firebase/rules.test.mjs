@@ -63,3 +63,34 @@ test('encrypted backup owner and compare-and-set rules',async()=>{
   await assertSucceeds(updateDoc(ref(a),{revision:2,operation:'op2',updatedAt:serverTimestamp()}));
  }finally{await env.cleanup();}
 });
+
+test('shared company consent and exact expense split',async()=>{
+ const env=await initializeTestEnvironment({projectId:'demo-lifeos',firestore:{rules:readFileSync('firebase/firestore.rules','utf8')}});
+ try{
+  await env.clearFirestore();
+  const a=env.authenticatedContext('alice').firestore(),b=env.authenticatedContext('bob').firestore(),e=env.authenticatedContext('eve').firestore();
+  for(const [client,id] of [[a,'alice'],[b,'bob'],[e,'eve']])await assertSucceeds(setDoc(doc(client,'profiles',id),{uid:id,displayName:id,updatedAt:serverTimestamp()}));
+  const company=client=>doc(client,'companies','acme');
+  await assertSucceeds(setDoc(company(a),{ownerUid:'alice',name:'ACME',createdAt:serverTimestamp()}));
+  const member=client=>doc(client,'company_memberships','acme~bob');
+  await assertFails(setDoc(member(e),{companyId:'acme',ownerUid:'alice',memberUid:'bob',status:'PENDING',updatedAt:serverTimestamp()}));
+  await assertSucceeds(setDoc(member(a),{companyId:'acme',ownerUid:'alice',memberUid:'bob',status:'PENDING',updatedAt:serverTimestamp()}));
+  const expense=client=>doc(client,'companies','acme','expenses','one');
+  const empty={uid:null,amount:0,paid:0};
+  await assertSucceeds(setDoc(expense(a),{title:'Hosting',payerUid:'alice',amount:10000,split:false,s1:empty,s2:empty,s3:empty,s4:empty,createdAt:serverTimestamp(),updatedAt:serverTimestamp()}));
+  await assertFails(getDoc(expense(b)));
+  await assertFails(updateDoc(member(a),{status:'ACCEPTED',updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(member(b),{status:'ACCEPTED',updatedAt:serverTimestamp()}));
+  await assertSucceeds(getDoc(expense(b)));await assertFails(getDoc(expense(e)));
+  const split={split:true,s1:{uid:'alice',amount:5000,paid:0},s2:{uid:'bob',amount:5000,paid:0},updatedAt:serverTimestamp()};
+  await assertFails(updateDoc(expense(b),split));
+  await assertFails(updateDoc(expense(a),{...split,s2:{uid:'bob',amount:5001,paid:0}}));
+  await assertFails(updateDoc(expense(a),{...split,s2:{uid:'eve',amount:5000,paid:0}}));
+  await assertSucceeds(updateDoc(expense(a),split));
+  await assertFails(updateDoc(expense(b),{s2:{uid:'bob',amount:5000,paid:1000},updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(expense(a),{s2:{uid:'bob',amount:5000,paid:5001},updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(expense(a),{s2:{uid:'bob',amount:5000,paid:2000},updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(member(a),{status:'REVOKED',updatedAt:serverTimestamp()}));
+  await assertFails(getDoc(expense(b)));
+ }finally{await env.cleanup();}
+});
