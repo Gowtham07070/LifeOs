@@ -17,12 +17,16 @@ class PaymentListener:NotificationListenerService(){
     private val parser=PaymentParser(paymentSources.keys)
     override fun onNotificationPosted(sbn:StatusBarNotification){
         val label=paymentSources[sbn.packageName]?:return
+        // The notification must originate from the installed package UID, not SMS or forwarded text.
+        val uid=runCatching{packageManager.getPackageUid(sbn.packageName,0)}.getOrNull()?:return
+        if(uid!=sbn.uid)return
         if(!getSharedPreferences("payment_detection",MODE_PRIVATE).getBoolean("enabled",false))return
         val extras=sbn.notification.extras
         val body=extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
             ?:extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?:return
         val title=extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val result=parser.parse(sbn.packageName,(title+" "+body).trim()) as? PaymentDetection.Detected?:return
+        if(result.candidate.reference==null||result.candidate.direction==com.lifeos.core.PaymentDirection.REFUND)return
         val eventId=MessageDigest.getInstance("SHA-256").digest((sbn.key+":"+sbn.postTime+":"+result.candidate.direction+":"+result.candidate.amountPaise).toByteArray()).joinToString(""){"%02x".format(it)}
         scope.launch{
             if(getSharedPreferences("payment_detection",MODE_PRIVATE).getBoolean("enabled",false)){

@@ -69,6 +69,8 @@ interface LifeDao {
     @Query("SELECT * FROM payment_inbox ORDER BY detectedAt DESC") fun detectedPayments():Flow<List<DetectedPayment>>
     @Query("SELECT * FROM payment_inbox WHERE id=:id") suspend fun detected(id:String):DetectedPayment?
     @Query("SELECT * FROM payment_inbox WHERE reference=:reference AND direction=:direction") suspend fun matchingPayments(reference:String,direction:String):List<DetectedPayment>
+    @Query("SELECT * FROM payment_inbox WHERE reference=:reference") suspend fun paymentsWithReference(reference:String):List<DetectedPayment>
+    @Query("UPDATE payment_inbox SET status='CONFLICT' WHERE reference=:reference AND status='PENDING'") suspend fun flagPaymentConflict(reference:String):Int
     @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertDetected(row:DetectedPayment):Long
     @Query("UPDATE payment_inbox SET status=:status, ledgerId=:ledgerId WHERE id=:id AND status='PENDING'") suspend fun resolveDetected(id:String,status:String,ledgerId:String?):Int
     @Insert suspend fun insertExpense(expense: Expense)

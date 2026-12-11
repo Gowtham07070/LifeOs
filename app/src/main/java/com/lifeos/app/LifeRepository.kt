@@ -127,19 +127,24 @@ class LifeRepository(private val db: LifeDatabase) {
     suspend fun capturePayment(eventId:String,source:String,candidate:PaymentCandidate,at:Long) {
         require(candidate.amountPaise in 1..LedgerTotals.MAX_ENTRY)
         db.withTransaction{
-            val ref=candidate.reference
-            val existing=if(ref==null)emptyList() else dao.matchingPayments(ref,candidate.direction.name)
-            if(existing.any{it.amountPaise==candidate.amountPaise})return@withTransaction
+            val ref=candidate.reference?.takeIf{it.matches(Regex("[0-9]{12}"))}?:return@withTransaction
+            if(source !in paymentSources.values || candidate.direction==PaymentDirection.REFUND)return@withTransaction
+            val existing=dao.paymentsWithReference(ref)
+            if(existing.any{it.amountPaise==candidate.amountPaise&&it.direction==candidate.direction.name})return@withTransaction
             val status=if(existing.isNotEmpty())"CONFLICT" else "PENDING"
+            if(existing.isNotEmpty())dao.flagPaymentConflict(ref)
             dao.insertDetected(DetectedPayment(eventId,source,candidate.direction.name,candidate.amountPaise,ref,at,status))
         }
     }
-    suspend fun resolvePayment(id:String,title:String,category:String,accountId:String?,record:Boolean) {
+    suspend fun resolvePayment(id:String,title:String,category:String,accountId:String?,record:Boolean,evidence:com.lifeos.core.StatementEvidence?=null) {
         db.withTransaction{
             val row=dao.detected(id)?:error("Payment missing")
             require(row.status=="PENDING")
             if(!record){check(dao.resolveDetected(id,"DISMISSED",null)==1);return@withTransaction}
             require(row.direction in setOf(PaymentDirection.DEBIT.name,PaymentDirection.CREDIT.name))
+            val ref=requireNotNull(row.reference)
+            require(evidence!=null&&evidence.reference==ref&&evidence.amountPaise==row.amountPaise&&evidence.direction.name==row.direction)
+            require(dao.paymentsWithReference(ref).all{it.id==row.id})
             require(title.isNotBlank() && title.length<=200 && category.isNotBlank() && category.length<=80)
             if(accountId!=null) require(dao.account(accountId)!=null)
             val kind=if(row.direction=="DEBIT")EntryKind.EXPENSE else EntryKind.INCOME

@@ -180,8 +180,11 @@ class OfflineLedgerTest {
         repo.capturePayment("one","Google Pay",candidate,1)
         repo.capturePayment("two","PhonePe",candidate,2)
         assertEquals(1,repo.detectedPayments.first().size)
-        repo.resolvePayment("one","Food","Food",null,true)
         assertTrue(runCatching{repo.resolvePayment("one","Food","Food",null,true)}.isFailure)
+        val evidence=com.lifeos.core.StatementEvidence("123456789012",25000,com.lifeos.core.PaymentDirection.DEBIT)
+        assertTrue(runCatching{repo.resolvePayment("one","Food","Food",null,true,evidence.copy(amountPaise=1))}.isFailure)
+        repo.resolvePayment("one","Food","Food",null,true,evidence)
+        assertTrue(runCatching{repo.resolvePayment("one","Food","Food",null,true,evidence)}.isFailure)
         assertEquals(25000L,repo.expenses.first().single().amountPaise)
     }
 

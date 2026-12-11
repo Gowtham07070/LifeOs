@@ -19,6 +19,15 @@ fun main() {
     test("reviewer can approve") { check(TaskWorkflow.transition(AssignmentState.SUBMITTED, AssignmentState.COMPLETED,false,true)) }
     val parser = PaymentParser(setOf("gpay", "bank"))
     fun candidate(text: String, source: String = "gpay") = (parser.parse(source, text) as PaymentDetection.Detected).candidate
+    test("statement evidence requires unique exact reference amount and direction") {
+        val records=StatementMatcher.parse("reference,amount,direction\n123456789012,250.50,DEBIT")
+        val c=PaymentCandidate(25050,PaymentDirection.DEBIT,"123456789012",true)
+        check(StatementMatcher.match(c,records)!=null)
+        check(StatementMatcher.match(c.copy(amountPaise=1),records)==null)
+        check(StatementMatcher.match(c.copy(direction=PaymentDirection.CREDIT),records)==null)
+        check(StatementMatcher.match(c.copy(reference=null),records)==null)
+        check(StatementMatcher.match(c,records+records)==null)
+    }
     test("payment exact amount and reference") { check(candidate("Paid ₹250.50 to Shop UPI ref 123456789012") == PaymentCandidate(25050, PaymentDirection.DEBIT, "123456789012", true)) }
     test("Indian digit grouping") { check(candidate("Debited INR 1,23,456.78").amountPaise == 12345678L) }
     test("unapproved notification ignored") { check(parser.parse("unknown", "Paid ₹500") == PaymentDetection.Ignored) }
