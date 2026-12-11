@@ -77,6 +77,31 @@ fun main() {
         check(!ShortVideoQuota.viewer(ShortVideoQuota.YOUTUBE,listOf("com.google.android.youtube:id/comments")))
     }
     test("reel event debounce") { check(ReelHeuristics.shouldCount(100,-1));check(!ReelHeuristics.shouldCount(1100,100));check(ReelHeuristics.shouldCount(1300,100)) }
+    test("Shorts settled pager counts both directions once") {
+        val t=ShortsScrollTracker();t.seed(0)
+        check(!t.accept(100,0,0,0,0,1000))
+        check(t.accept(200,1,1,0,900,1000))
+        check(!t.accept(300,1,1,0,0,1000))
+        check(t.accept(700,0,0,0,-900,1000))
+    }
+    test("Shorts unindexed swipe requires page travel") {
+        val t=ShortsScrollTracker()
+        check(!t.accept(100,-1,-1,0,0,1000))
+        check(!t.accept(200,-1,-1,900,20,1000))
+        check(!t.accept(300,-1,-1,0,200,1000))
+        check(t.accept(450,-1,-1,0,500,1000))
+        check(!t.accept(500,-1,-1,0,0,1000))
+        check(!t.accept(2000,-1,-1,0,200,1000))
+        check(!t.accept(3500,-1,-1,0,500,1000))
+    }
+    test("Shorts cancelled movement and unknown delta do not count") {
+        val t=ShortsScrollTracker()
+        check(!t.accept(100,-1,-1,-1,-1,1000))
+        check(!t.accept(200,-1,-1,0,350,1000))
+        check(!t.accept(300,-1,-1,0,-350,1000))
+        t.reset()
+        check(!t.accept(400,0,0,0,0,1000))
+    }
     test("portable backup authenticated encryption") {
         val secret="sample-recovery-password".toCharArray()
         val source="sample private record".toByteArray()

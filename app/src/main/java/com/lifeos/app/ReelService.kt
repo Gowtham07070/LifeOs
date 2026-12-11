@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -19,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.lifeos.core.ReelHeuristics
 import com.lifeos.core.ShortVideoQuota
+import com.lifeos.core.ShortsScrollTracker
 import com.lifeos.core.FocusSchedule
 import java.time.LocalDate
 import java.time.LocalTime
@@ -48,6 +50,44 @@ class ReelService:AccessibilityService(){
     private var lastIndex=-1
     private var lastMarker=""
     private var lastScan=-1L
+    private val shortsTracker=ShortsScrollTracker()
+    private var shortsLastVisible=-1L
+    private data class PagerScroll(val from:Int,val to:Int,val dx:Int,val dy:Int,val height:Int)
+    private fun youtubePager(node:AccessibilityNodeInfo):Boolean{
+        val id=node.viewIdResourceName.orEmpty()
+        val name=id.substringAfter(":id/","")
+        return node.isScrollable && id.startsWith(ShortVideoQuota.YOUTUBE+":id/") &&
+            name in setOf("reel_recycler","reel_pager","reel_view_pager","shorts_pager","shorts_recycler","shorts_view_pager")
+    }
+    private fun youtubeScroll(event:AccessibilityEvent):PagerScroll?{
+        val source=event.source?:return null
+        if(!youtubePager(source))return null
+        val bounds=Rect();source.getBoundsInScreen(bounds)
+        if(bounds.height()<resources.displayMetrics.heightPixels/2)return null
+        return PagerScroll(event.fromIndex,event.toIndex,event.scrollDeltaX,event.scrollDeltaY,bounds.height())
+    }
+    private fun seedYoutubeIndex(root:AccessibilityNodeInfo){
+        val queue=java.util.ArrayDeque<AccessibilityNodeInfo>();queue.add(root)
+        var inspected=0
+        while(queue.isNotEmpty()&&inspected++<400){
+            val node=queue.removeFirst()
+            if(!node.isVisibleToUser)continue
+            if(youtubePager(node)){
+                val bounds=Rect();node.getBoundsInScreen(bounds)
+                val center=bounds.centerY()
+                for(i in 0 until minOf(node.childCount,50)){
+                    val child=node.getChild(i)?:continue
+                    val childBounds=Rect();child.getBoundsInScreen(childBounds)
+                    if(child.isVisibleToUser&&center>=childBounds.top&&center<childBounds.bottom){
+                        child.collectionItemInfo?.rowIndex?.let{shortsTracker.seed(it)}
+                        break
+                    }
+                }
+                return
+            }
+            for(i in 0 until minOf(node.childCount,50))node.getChild(i)?.let{queue.add(it)}
+        }
+    }
     private val poll=object:Runnable{
         override fun run(){inspect(false,-1,"");handler.postDelayed(this,800L)}
     }
@@ -83,27 +123,42 @@ class ReelService:AccessibilityService(){
         if(pkg==packageName)return
         val now=SystemClock.elapsedRealtime()
         if(event.eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED&&pkg in ShortVideoQuota.packages){
-            val marker=scrollMarker(event,pkg)
-            if(marker.isNotEmpty()){inspect(true,event.toIndex,marker);return}
+            if(pkg==ShortVideoQuota.YOUTUBE){
+                youtubeScroll(event)?.let{inspect(true,-1,"",it);return}
+            }else{
+                val marker=scrollMarker(event,pkg)
+                if(marker.isNotEmpty()){inspect(true,event.toIndex,marker);return}
+            }
         }
         if(event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||now-lastScan>=500L)inspect(false,-1,"")
     }
-    private fun inspect(scrolled:Boolean,index:Int,marker:String){
+    private fun inspect(scrolled:Boolean,index:Int,marker:String,pager:PagerScroll?=null){
         lastScan=SystemClock.elapsedRealtime()
-        if(!prefs.getBoolean("enabled",false)){clearViewer();return}
+        if(!prefs.getBoolean("enabled",false)){shortsTracker.reset();shortsLastVisible=-1L;clearViewer();return}
         val root=rootInActiveWindow?:run{clearViewer();return}
         val pkg=root.packageName?.toString().orEmpty()
+        if(pkg!=ShortVideoQuota.YOUTUBE){shortsTracker.reset();shortsLastVisible=-1L}
         val key=ShortVideoQuota.key(pkg)?:run{clearViewer();return}
-        if(!scan(root,pkg)){clearViewer();return}
+        if(!scan(root,pkg)){
+            if(shortsLastVisible>=0&&lastScan-shortsLastVisible>1500L){shortsTracker.reset();shortsLastVisible=-1L}
+            clearViewer();return
+        }
         val day=ReelLocal.today()
         val now=SystemClock.elapsedRealtime()
         val first=current!=key||currentDay!=day
-        if(first){current=key;currentDay=day;lastIndex=-1;lastMarker=""}
+        if(first){if(currentDay!=day)shortsTracker.reset();current=key;currentDay=day;lastIndex=-1;lastMarker=""}
+        if(key=="yt"){
+            shortsLastVisible=now
+            if(pager==null)seedYoutubeIndex(root)
+        }
         val clock=LocalTime.now()
         val scheduled=prefs.getBoolean("schedule",false)&&runCatching{FocusSchedule.active(clock.hour*60+clock.minute,prefs.getInt("start",540),prefs.getInt("end",1020))}.getOrDefault(false)
         if(!scheduled&&!ShortVideoQuota.blocked(ReelLocal.count(prefs,key),ReelLocal.limit(prefs,key))){
             val duplicate=index>=0&&index==lastIndex&&marker==lastMarker
-            if(first||(scrolled&&!duplicate&&ReelHeuristics.shouldCount(now,lastElapsed))){
+            val countTransition=if(key=="yt"){
+                pager?.let{shortsTracker.accept(now,it.from,it.to,it.dx,it.dy,it.height)}?:false
+            }else first||(scrolled&&!duplicate&&ReelHeuristics.shouldCount(now,lastElapsed))
+            if(countTransition){
                 ReelLocal.advance(prefs,key);lastElapsed=now;lastIndex=index;lastMarker=marker
             }
         }

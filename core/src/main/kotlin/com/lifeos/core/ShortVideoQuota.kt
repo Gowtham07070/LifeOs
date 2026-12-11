@@ -14,7 +14,7 @@ object ShortVideoQuota {
         // A generic inline clips video is not enough to identify the full-screen viewer.
         val markers=when(pkg){
             INSTAGRAM->listOf("clips_viewer","reel_viewer","clips_pager")
-            YOUTUBE->listOf("reel_recycler","reel_watch","shorts_player","shorts_container")
+            YOUTUBE->listOf("reel_recycler","reel_watch","shorts_player","shorts_container","reel_pager","reel_view_pager","shorts_pager","shorts_recycler","shorts_view_pager")
             else->emptyList()
         }
         return ids.any{id->id.startsWith(pkg+":id/")&&markers.any{m->id.substringAfter(":id/").contains(m,true)}}
