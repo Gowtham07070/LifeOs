@@ -23,6 +23,10 @@ class NavigationSmokeTest {
             assertNotNull("Missing navigation: "+tab,button)
             button.click()
             device.waitForIdle()
+            val label=device.wait(Until.findObject(By.text(tab)),10000)
+            assertNotNull("Missing navigation label: "+tab,label)
+            val density=context.resources.displayMetrics.density
+            assertTrue("Navigation label vertically clipped: "+tab,label.visibleBounds.height()>= (10*density).toInt())
             val bounds=button.visibleBounds
             assertTrue("Navigation item must fit screen",bounds.left>=0&&bounds.right<=device.displayWidth)
             val expected=when(tab){"Finance"->"Ledger";"Tasks"->"Personal";"Focus"->"Focus timer";else->"Appearance"}

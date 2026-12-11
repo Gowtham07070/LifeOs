@@ -270,7 +270,7 @@ class MainActivity : FragmentActivity() {
                     try { repo = withContext(Dispatchers.IO) { (application as LifeOSApplication).repository } }
                     catch (e: CancellationException) { throw e } catch (_: Exception) { failure = true }
                 }
-                Surface(modifier=Modifier.fillMaxSize()) {
+                Surface(modifier=Modifier.fillMaxSize().safeDrawingPadding()) {
                     val current = repo
                     if(locked) Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
                         Text("LifeOS locked",style=MaterialTheme.typography.headlineMedium)
@@ -325,8 +325,8 @@ class MainActivity : FragmentActivity() {
             confirmButton={TextButton(enabled=!busy,onClick={perform { repo.removeEntry(row); if(editing?.id==row.id) resetEntry(); deleting=null }}){Text("Delete")}},
             dismissButton={TextButton(enabled=!busy,onClick={deleting=null}){Text("Cancel")}})
     }
-    Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); showAccounts=false; showPlanning=false; showBills=false; showInbox=false; showReports=false; error=""},icon={Text(listOf("⌂","₹","✓","◷","⚙")[i],modifier=Modifier.semantics{contentDescription="Open "+label})},label={Text(label,maxLines=1,overflow=TextOverflow.Ellipsis)},alwaysShowLabel=true,enabled=!busy) } } }) { padding ->
-        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).imePadding(),contentAlignment=Alignment.TopCenter){
+    Scaffold(contentWindowInsets=WindowInsets(0,0,0,0),bottomBar={ NavigationBar(windowInsets=WindowInsets(0,0,0,0),modifier=Modifier.heightIn(min=80.dp)) { listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); showAccounts=false; showPlanning=false; showBills=false; showInbox=false; showReports=false; error=""},icon={Text(listOf("⌂","₹","✓","◷","⚙")[i],modifier=Modifier.semantics{contentDescription="Open "+label})},label={Text(label,maxLines=1,overflow=TextOverflow.Ellipsis)},alwaysShowLabel=true,enabled=!busy) } } }) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),contentAlignment=Alignment.TopCenter){
         val sidePadding=if(maxWidth<360.dp)12.dp else if(maxWidth<600.dp)16.dp else 24.dp
         LazyColumn(Modifier.widthIn(max=760.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=sidePadding),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             item { Spacer(Modifier.height(12.dp)); Text("LifeOS",style=MaterialTheme.typography.headlineLarge); Text("Local mode · $pending queued changes · cloud not connected",style=MaterialTheme.typography.bodySmall) }
