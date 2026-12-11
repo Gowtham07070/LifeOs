@@ -21,8 +21,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :core:smokeTest :app:assembleDebug :app:lintDebug --stacktrace
+      - run: gradle :core:smokeTest :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: LifeOS-debug
           path: app/build/outputs/apk/debug/*.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LifeOS-instrumentation
+          path: app/build/outputs/apk/androidTest/debug/*.apk

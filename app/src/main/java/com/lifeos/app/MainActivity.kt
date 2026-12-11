@@ -242,7 +242,8 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent:Intent){super.onNewIntent(intent);setIntent(intent);requestedTab=intent.getIntExtra("start_tab",0).coerceIn(0,4)}
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        if(android.os.Build.VERSION.SDK_INT>=35) enableEdgeToEdge()
+        else WindowCompat.setDecorFitsSystemWindows(window,true)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         lockEnabledState=lockPrefs.getBoolean("enabled",false)
         locked=lockEnabledState
@@ -270,7 +271,7 @@ class MainActivity : FragmentActivity() {
                     try { repo = withContext(Dispatchers.IO) { (application as LifeOSApplication).repository } }
                     catch (e: CancellationException) { throw e } catch (_: Exception) { failure = true }
                 }
-                Surface(modifier=Modifier.fillMaxSize().safeDrawingPadding()) {
+                Surface(modifier=Modifier.fillMaxSize().then(if(android.os.Build.VERSION.SDK_INT>=35)Modifier.safeDrawingPadding() else Modifier)) {
                     val current = repo
                     if(locked) Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
                         Text("LifeOS locked",style=MaterialTheme.typography.headlineMedium)
@@ -331,13 +332,11 @@ class MainActivity : FragmentActivity() {
                 listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed{i,label->
                     val selected=tab==i
                     val tint=if(selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    Column(Modifier.weight(1f).heightIn(min=64.dp).selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={tab=i;resetEntry();showAccounts=false;showPlanning=false;showBills=false;showInbox=false;showReports=false;error=""}).padding(vertical=5.dp,horizontal=1.dp),
+                    Column(Modifier.weight(1f).heightIn(min=56.dp).selectable(selected=selected,enabled=!busy,role=Role.Tab,onClick={tab=i;resetEntry();showAccounts=false;showPlanning=false;showBills=false;showInbox=false;showReports=false;error=""}).padding(vertical=5.dp,horizontal=1.dp),
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                        Box(Modifier.background(if(selected)MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, CircleShape).padding(horizontal=12.dp,vertical=4.dp),contentAlignment=Alignment.Center){
-                            Text(listOf("⌂","₹","✓","◷","⚙")[i],style=MaterialTheme.typography.titleLarge,color=tint,modifier=Modifier.semantics{contentDescription="Open "+label})
-                        }
-                        Spacer(Modifier.height(3.dp))
-                        Text(label,style=MaterialTheme.typography.labelSmall,color=tint,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                        Text(label,style=MaterialTheme.typography.labelMedium,color=tint,maxLines=2,overflow=TextOverflow.Ellipsis,textAlign=androidx.compose.ui.text.style.TextAlign.Center,modifier=Modifier.semantics{contentDescription="Open "+label})
+                        Spacer(Modifier.height(6.dp))
+                        Box(Modifier.width(24.dp).height(3.dp).background(if(selected)tint else Color.Transparent,CircleShape))
                     }
                 }
             }
