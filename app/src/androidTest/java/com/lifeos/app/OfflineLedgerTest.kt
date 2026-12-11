@@ -28,7 +28,33 @@ class OfflineLedgerTest {
     private fun open(passphrase: ByteArray = key): LifeDatabase {
         return Room.databaseBuilder(context, LifeDatabase::class.java, name)
             .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
-            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7).build()
+            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8).build()
+    }
+
+    @Test fun companyExpenseSeparateAndRepaymentCapped()=runBlocking{
+        val repo=LifeRepository(open().also{db=it})
+        val company=repo.company
+        company.createWorkspace("Test company")
+        val w=company.workspaces.first().single()
+        company.addMember(w.id,"Friend")
+        val group=company.members.first()
+        val payer=group.single{it.name=="Me"}.id
+        val friend=group.single{it.name=="Friend"}.id
+        company.recordExpense(w.id,"Hosting",payer,"1000")
+        val e=company.expenses.first().single()
+        assertFalse(e.split)
+        company.splitEqual(e.id,listOf(payer,friend))
+        assertTrue(runCatching{company.splitEqual(e.id,listOf(payer,friend))}.isFailure)
+        val share=company.shares.first().single{it.memberId==friend}
+        assertEquals(50000L,share.amountPaise)
+        company.recordRepayment(share.id,"200")
+        assertTrue(runCatching{company.recordRepayment(share.id,"301")}.isFailure)
+        company.recordRepayment(share.id,"300")
+        assertEquals(50000L,company.repayments.first().sumOf{it.amountPaise})
+        assertTrue(repo.expenses.first().isEmpty())
+        company.draftAssignment(w.id,friend,"Review","2026-12-12")
+        assertEquals(friend,company.assignments.first().single().memberId)
+        assertTrue(repo.tasks.first().isEmpty())
     }
 
     @Test fun focusSessionSurvivesRestart()=runBlocking{

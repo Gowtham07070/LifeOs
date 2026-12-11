@@ -1,0 +1,3 @@
+# Company ledger drafts
+
+Workspaces and member nicknames are local placeholders, not authenticated identities. Expense records are separate from personal ledger. Each expense has one payer; split is deferred or allocated once by equal/fixed amounts among selected members. Sum must match expense exactly. Other allocated members owe payer their shares. Partial repayments cannot exceed a share; no actual transfer. Assignments are local drafts, not sent or signed. Cloud collaboration requires UID-bound memberships, role rules, invitations, versioned operations, offline sync, server permission validation and revocation; none is claimed here. Company data is intentionally excluded from the private outbox until a secure shared protocol exists.

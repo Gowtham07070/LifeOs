@@ -96,8 +96,8 @@ interface LifeDao {
     @Query("UPDATE focus_sessions SET finishedAt=:at,status=:status WHERE id=:id AND status='RUNNING'") suspend fun finishFocus(id:String,at:Long,status:String):Int
     @Insert suspend fun enqueue(op: Outbox)
 }
-@Database(entities = [Expense::class, Task::class, Outbox::class, Account::class, Transfer::class, SavingsGoal::class, SavingsMovement::class, MonthlyBudget::class, Bill::class, BillPayment::class, DetectedPayment::class, TaskProject::class, Subtask::class, FocusSession::class], version = 7, exportSchema = true)
-abstract class LifeDatabase : RoomDatabase() { abstract fun dao(): LifeDao }
+@Database(entities = [Expense::class, Task::class, Outbox::class, Account::class, Transfer::class, SavingsGoal::class, SavingsMovement::class, MonthlyBudget::class, Bill::class, BillPayment::class, DetectedPayment::class, TaskProject::class, Subtask::class, FocusSession::class, Workspace::class, WorkspaceMember::class, CompanyExpense::class, CompanyShare::class, CompanyRepayment::class, AssignmentDraft::class], version = 8, exportSchema = true)
+abstract class LifeDatabase : RoomDatabase() { abstract fun dao(): LifeDao; abstract fun companyDao():CompanyDao }
 
 val MIGRATION_1_2 = object : Migration(1,2) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -149,5 +149,16 @@ val MIGRATION_5_6=object:Migration(5,6){
 val MIGRATION_6_7=object:Migration(6,7){
     override fun migrate(db:SupportSQLiteDatabase){
         db.execSQL("CREATE TABLE IF NOT EXISTS focus_sessions (id TEXT NOT NULL PRIMARY KEY,taskId TEXT,startedAt INTEGER NOT NULL,endsAt INTEGER NOT NULL,finishedAt INTEGER,status TEXT NOT NULL)")
+    }
+}
+
+val MIGRATION_7_8=object:Migration(7,8){
+    override fun migrate(db:SupportSQLiteDatabase){
+        db.execSQL("CREATE TABLE IF NOT EXISTS workspaces (id TEXT NOT NULL PRIMARY KEY,name TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS workspace_members (id TEXT NOT NULL PRIMARY KEY,workspaceId TEXT NOT NULL,name TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS company_expenses (id TEXT NOT NULL PRIMARY KEY,workspaceId TEXT NOT NULL,title TEXT NOT NULL,payerId TEXT NOT NULL,amountPaise INTEGER NOT NULL,createdAt INTEGER NOT NULL,split INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS company_shares (id TEXT NOT NULL PRIMARY KEY,expenseId TEXT NOT NULL,memberId TEXT NOT NULL,amountPaise INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS company_repayments (id TEXT NOT NULL PRIMARY KEY,shareId TEXT NOT NULL,amountPaise INTEGER NOT NULL,createdAt INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS assignment_drafts (id TEXT NOT NULL PRIMARY KEY,workspaceId TEXT NOT NULL,memberId TEXT NOT NULL,title TEXT NOT NULL,dueDate TEXT,createdAt INTEGER NOT NULL)")
     }
 }

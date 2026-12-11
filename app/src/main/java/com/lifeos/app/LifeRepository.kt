@@ -10,6 +10,7 @@ import com.lifeos.core.PlanningMath
 import java.util.UUID
 class LifeRepository(private val db: LifeDatabase) {
     private val dao = db.dao()
+    val company = CompanyRepository(db)
     val expenses = dao.expenses(); val tasks = dao.tasks(); val pending = dao.pending()
     val accounts = dao.accounts(); val transfers = dao.transfers()
     val goals=dao.goals(); val savingsMovements=dao.savingsMovements(); val budgets=dao.budgets()
