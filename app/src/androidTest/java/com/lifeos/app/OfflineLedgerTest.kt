@@ -28,7 +28,26 @@ class OfflineLedgerTest {
     private fun open(passphrase: ByteArray = key): LifeDatabase {
         return Room.databaseBuilder(context, LifeDatabase::class.java, name)
             .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
-            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4).build()
+            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5).build()
+    }
+
+    @Test fun billAndPaymentInboxAreIdempotent()=runBlocking{
+        val repo=LifeRepository(open().also{db=it})
+        repo.addBill("Laptop","EMI","1000","2026-01-31",1,2)
+        val bill=repo.bills.first().single()
+        repo.markBillPaid(bill.id,0)
+        assertTrue(runCatching{repo.markBillPaid(bill.id,0)}.isFailure)
+        repo.markBillPaid(bill.id,1)
+        assertEquals("2026-02-28",repo.billPayments.first().single{it.installment==1}.dueDate)
+        assertFalse(repo.bills.first().single().active)
+        assertTrue(repo.expenses.first().isEmpty())
+        val candidate=com.lifeos.core.PaymentCandidate(25000,com.lifeos.core.PaymentDirection.DEBIT,"123456789012",true)
+        repo.capturePayment("one","Google Pay",candidate,1)
+        repo.capturePayment("two","PhonePe",candidate,2)
+        assertEquals(1,repo.detectedPayments.first().size)
+        repo.resolvePayment("one","Food","Food",null,true)
+        assertTrue(runCatching{repo.resolvePayment("one","Food","Food",null,true)}.isFailure)
+        assertEquals(25000L,repo.expenses.first().single().amountPaise)
     }
 
     @Test fun savingsAndBudgetsPersist() = runBlocking {

@@ -1,6 +1,9 @@
 package com.lifeos.app
 import androidx.room.withTransaction
 import com.lifeos.core.Money
+import com.lifeos.core.BillSchedule
+import com.lifeos.core.PaymentCandidate
+import com.lifeos.core.PaymentDirection
 import com.lifeos.core.EntryKind
 import com.lifeos.core.LedgerTotals
 import com.lifeos.core.PlanningMath
@@ -10,6 +13,7 @@ class LifeRepository(private val db: LifeDatabase) {
     val expenses = dao.expenses(); val tasks = dao.tasks(); val pending = dao.pending()
     val accounts = dao.accounts(); val transfers = dao.transfers()
     val goals=dao.goals(); val savingsMovements=dao.savingsMovements(); val budgets=dao.budgets()
+    val bills=dao.bills(); val billPayments=dao.billPayments(); val detectedPayments=dao.detectedPayments()
     private fun id() = UUID.randomUUID().toString()
     suspend fun saveEntry(existing: Expense?, title: String, rupees: String, kind: EntryKind, category: String, accountId: String? = existing?.accountId) {
         require(title.isNotBlank() && title.length <= 200 && category.isNotBlank() && category.length <= 80)
@@ -85,6 +89,59 @@ class LifeRepository(private val db: LifeDatabase) {
             val row=MonthlyBudget(key,month,category,limit,(previous?.revision ?: -1L)+1)
             dao.upsertBudget(row)
             dao.enqueue(Outbox(id(),key,"PRIVATE_BUDGET",if(previous==null)"CREATE" else "UPDATE",System.currentTimeMillis(),row.revision))
+        }
+    }
+    suspend fun addBill(title:String,kind:String,rupees:String,firstDue:String,interval:Int,installments:Int?) {
+        require(title.isNotBlank() && title.length<=100 && kind in setOf("Subscription","EMI"))
+        require(interval in setOf(1,3,12) && ((kind=="EMI" && installments!=null && installments in 1..600 && interval==1) || (kind=="Subscription" && installments==null)))
+        val date=java.time.LocalDate.parse(firstDue)
+        require(date.year in 1900..2200)
+        val amount=Money.parseRupees(rupees).also{require(it<=LedgerTotals.MAX_ENTRY)}
+        val row=Bill(id(),title.trim(),kind,amount,date.toString(),interval,installments)
+        db.withTransaction{dao.insertBill(row);dao.enqueue(Outbox(id(),row.id,"PRIVATE_BILL","CREATE",System.currentTimeMillis()))}
+    }
+    suspend fun markBillPaid(id:String,expected:Int) {
+        db.withTransaction{
+            val bill=dao.bill(id)?:error("Bill missing")
+            require(bill.active && bill.paidCount==expected)
+            val due=BillSchedule.due(bill.firstDue,bill.intervalMonths,expected)
+            val row=BillPayment(bill.id+":"+expected,bill.id,expected,due,bill.amountPaise,System.currentTimeMillis())
+            val active=bill.installments==null || expected+1<bill.installments
+            check(dao.advanceBill(id,expected,active)==1)
+            dao.insertBillPayment(row)
+            dao.enqueue(Outbox(this.id(),row.id,"PRIVATE_BILL_PAYMENT","CREATE",row.paidAt))
+            dao.enqueue(Outbox(this.id(),id,"PRIVATE_BILL","UPDATE",row.paidAt,expected.toLong()+1))
+        }
+    }
+    suspend fun stopBill(id:String) {
+        db.withTransaction{
+            check(dao.stopBill(id)==1)
+            dao.enqueue(Outbox(this.id(),id,"PRIVATE_BILL","STOP",System.currentTimeMillis()))
+        }
+    }
+    suspend fun capturePayment(eventId:String,source:String,candidate:PaymentCandidate,at:Long) {
+        require(candidate.amountPaise in 1..LedgerTotals.MAX_ENTRY)
+        db.withTransaction{
+            val ref=candidate.reference
+            val existing=if(ref==null)emptyList() else dao.matchingPayments(ref,candidate.direction.name)
+            if(existing.any{it.amountPaise==candidate.amountPaise})return@withTransaction
+            val status=if(existing.isNotEmpty())"CONFLICT" else "PENDING"
+            dao.insertDetected(DetectedPayment(eventId,source,candidate.direction.name,candidate.amountPaise,ref,at,status))
+        }
+    }
+    suspend fun resolvePayment(id:String,title:String,category:String,accountId:String?,record:Boolean) {
+        db.withTransaction{
+            val row=dao.detected(id)?:error("Payment missing")
+            require(row.status=="PENDING")
+            if(!record){check(dao.resolveDetected(id,"DISMISSED",null)==1);return@withTransaction}
+            require(row.direction in setOf(PaymentDirection.DEBIT.name,PaymentDirection.CREDIT.name))
+            require(title.isNotBlank() && title.length<=200 && category.isNotBlank() && category.length<=80)
+            if(accountId!=null) require(dao.account(accountId)!=null)
+            val kind=if(row.direction=="DEBIT")EntryKind.EXPENSE else EntryKind.INCOME
+            val entry=Expense(this.id(),title.trim(),row.amountPaise,row.detectedAt,kind.name,category.trim(),accountId=accountId)
+            dao.insertExpense(entry)
+            check(dao.resolveDetected(id,"RECORDED",entry.id)==1)
+            dao.enqueue(Outbox(this.id(),entry.id,"PRIVATE_LEDGER","CREATE",System.currentTimeMillis()))
         }
     }
     suspend fun addTask(title: String) {

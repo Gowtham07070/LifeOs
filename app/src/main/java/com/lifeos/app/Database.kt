@@ -19,6 +19,12 @@ data class SavingsGoal(@PrimaryKey val id: String, val name: String, val targetP
 data class SavingsMovement(@PrimaryKey val id: String, val goalId: String, val deltaPaise: Long, val createdAt: Long)
 @Entity(tableName = "budgets")
 data class MonthlyBudget(@PrimaryKey val id: String, val month: String, val category: String, val limitPaise: Long, val revision: Long)
+@Entity(tableName = "bills")
+data class Bill(@PrimaryKey val id: String, val title: String, val kind: String, val amountPaise: Long, val firstDue: String, val intervalMonths: Int, val installments: Int?, val paidCount: Int = 0, val active: Boolean = true)
+@Entity(tableName = "bill_payments")
+data class BillPayment(@PrimaryKey val id: String, val billId: String, val installment: Int, val dueDate: String, val amountPaise: Long, val paidAt: Long)
+@Entity(tableName = "payment_inbox", indices=[Index(value=["reference","direction"])])
+data class DetectedPayment(@PrimaryKey val id: String, val source: String, val direction: String, val amountPaise: Long, val reference: String?, val detectedAt: Long, val status: String = "PENDING", val ledgerId: String? = null)
 @Entity(tableName = "tasks")
 data class Task(@PrimaryKey val id: String, val title: String, val done: Boolean = false, val revision: Long = 0)
 @Entity(tableName = "outbox")
@@ -43,6 +49,18 @@ interface LifeDao {
     @Query("SELECT * FROM budgets ORDER BY month DESC, category") fun budgets(): Flow<List<MonthlyBudget>>
     @Query("SELECT * FROM budgets WHERE id=:id") suspend fun budget(id: String): MonthlyBudget?
     @Upsert suspend fun upsertBudget(budget: MonthlyBudget)
+    @Query("SELECT * FROM bills ORDER BY firstDue,id") fun bills(): Flow<List<Bill>>
+    @Query("SELECT * FROM bill_payments ORDER BY paidAt DESC") fun billPayments(): Flow<List<BillPayment>>
+    @Query("SELECT * FROM bills WHERE id=:id") suspend fun bill(id: String): Bill?
+    @Insert suspend fun insertBill(row: Bill)
+    @Insert suspend fun insertBillPayment(row: BillPayment)
+    @Query("UPDATE bills SET paidCount=paidCount+1, active=:active WHERE id=:id AND paidCount=:expected AND active=1") suspend fun advanceBill(id:String,expected:Int,active:Boolean):Int
+    @Query("UPDATE bills SET active=0 WHERE id=:id AND active=1") suspend fun stopBill(id:String):Int
+    @Query("SELECT * FROM payment_inbox ORDER BY detectedAt DESC") fun detectedPayments():Flow<List<DetectedPayment>>
+    @Query("SELECT * FROM payment_inbox WHERE id=:id") suspend fun detected(id:String):DetectedPayment?
+    @Query("SELECT * FROM payment_inbox WHERE reference=:reference AND direction=:direction") suspend fun matchingPayments(reference:String,direction:String):List<DetectedPayment>
+    @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertDetected(row:DetectedPayment):Long
+    @Query("UPDATE payment_inbox SET status=:status, ledgerId=:ledgerId WHERE id=:id AND status='PENDING'") suspend fun resolveDetected(id:String,status:String,ledgerId:String?):Int
     @Insert suspend fun insertExpense(expense: Expense)
     @Query("UPDATE expenses SET title=:title, amountPaise=:amount, kind=:kind, category=:category, accountId=:accountId, revision=revision+1 WHERE id=:id AND revision=:revision")
     suspend fun updateExpense(id: String, revision: Long, title: String, amount: Long, kind: String, category: String, accountId: String?): Int
@@ -51,7 +69,7 @@ interface LifeDao {
     @Query("UPDATE tasks SET done = :done, revision = revision + 1 WHERE id = :id AND revision = :revision") suspend fun updateTask(id: String, done: Boolean, revision: Long): Int
     @Insert suspend fun enqueue(op: Outbox)
 }
-@Database(entities = [Expense::class, Task::class, Outbox::class, Account::class, Transfer::class, SavingsGoal::class, SavingsMovement::class, MonthlyBudget::class], version = 4, exportSchema = true)
+@Database(entities = [Expense::class, Task::class, Outbox::class, Account::class, Transfer::class, SavingsGoal::class, SavingsMovement::class, MonthlyBudget::class, Bill::class, BillPayment::class, DetectedPayment::class], version = 5, exportSchema = true)
 abstract class LifeDatabase : RoomDatabase() { abstract fun dao(): LifeDao }
 
 val MIGRATION_1_2 = object : Migration(1,2) {
@@ -75,5 +93,14 @@ val MIGRATION_3_4 = object : Migration(3,4) {
         db.execSQL("CREATE TABLE IF NOT EXISTS savings_goals (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, targetPaise INTEGER NOT NULL, createdAt INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS savings_movements (id TEXT NOT NULL PRIMARY KEY, goalId TEXT NOT NULL, deltaPaise INTEGER NOT NULL, createdAt INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS budgets (id TEXT NOT NULL PRIMARY KEY, month TEXT NOT NULL, category TEXT NOT NULL, limitPaise INTEGER NOT NULL, revision INTEGER NOT NULL)")
+    }
+}
+
+val MIGRATION_4_5=object:Migration(4,5){
+    override fun migrate(db:SupportSQLiteDatabase){
+        db.execSQL("CREATE TABLE IF NOT EXISTS bills (id TEXT NOT NULL PRIMARY KEY,title TEXT NOT NULL,kind TEXT NOT NULL,amountPaise INTEGER NOT NULL,firstDue TEXT NOT NULL,intervalMonths INTEGER NOT NULL,installments INTEGER,paidCount INTEGER NOT NULL,active INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS bill_payments (id TEXT NOT NULL PRIMARY KEY,billId TEXT NOT NULL,installment INTEGER NOT NULL,dueDate TEXT NOT NULL,amountPaise INTEGER NOT NULL,paidAt INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS payment_inbox (id TEXT NOT NULL PRIMARY KEY,source TEXT NOT NULL,direction TEXT NOT NULL,amountPaise INTEGER NOT NULL,reference TEXT,detectedAt INTEGER NOT NULL,status TEXT NOT NULL,ledgerId TEXT)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_inbox_reference_direction ON payment_inbox(reference,direction)")
     }
 }
