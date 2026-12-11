@@ -1,0 +1,38 @@
+package com.lifeos.core
+fun main() {
+    var passed = 0
+    fun test(name: String, block: () -> Unit) { block(); println("PASS: $name"); passed++ }
+    fun rejects(block: () -> Unit) { check(runCatching(block).isFailure) }
+    test("exact paise") { check(Money.parseRupees("250.50") == 25050L) }
+    test("invalid precision") { rejects { Money.parseRupees("1.001") } }
+    test("negative amount") { rejects { Money.parseRupees("-1") } }
+    test("zero amount") { rejects { Money.parseRupees("0") } }
+    test("equal split exact") { check(SplitEngine.equal(100, listOf("c","a","b")) == mapOf("a" to 34L,"b" to 33L,"c" to 33L)) }
+    test("duplicate members rejected") { rejects { SplitEngine.equal(100, listOf("a","a")) } }
+    test("custom split") { check(SplitEngine.fixed(100, mapOf("a" to 60L,"b" to 40L)).size == 2) }
+    test("invalid split rejected") { rejects { SplitEngine.fixed(100, mapOf("a" to 90L)) } }
+    test("partial repayment") { check(SplitEngine.outstanding(500, 200) == 300L) }
+    test("overpayment rejected") { rejects { SplitEngine.outstanding(500, 501) } }
+    test("assignee accepts") { check(TaskWorkflow.transition(AssignmentState.ASSIGNED, AssignmentState.ACCEPTED,true,false)) }
+    test("unauthorized acceptance rejected") { check(!TaskWorkflow.transition(AssignmentState.ASSIGNED, AssignmentState.ACCEPTED,false,false)) }
+    test("review required") { check(!TaskWorkflow.transition(AssignmentState.SUBMITTED, AssignmentState.COMPLETED,true,false)) }
+    test("reviewer can approve") { check(TaskWorkflow.transition(AssignmentState.SUBMITTED, AssignmentState.COMPLETED,false,true)) }
+    val parser = PaymentParser(setOf("gpay", "bank"))
+    fun candidate(text: String, source: String = "gpay") = (parser.parse(source, text) as PaymentDetection.Detected).candidate
+    test("payment exact amount and reference") { check(candidate("Paid ₹250.50 to Shop UPI ref 123456789012") == PaymentCandidate(25050, PaymentDirection.DEBIT, "123456789012", true)) }
+    test("Indian digit grouping") { check(candidate("Debited INR 1,23,456.78").amountPaise == 12345678L) }
+    test("unapproved notification ignored") { check(parser.parse("unknown", "Paid ₹500") == PaymentDetection.Ignored) }
+    test("OTP excluded") { check(parser.parse("bank", "OTP 123456 for paid ₹500") == PaymentDetection.Ignored) }
+    test("failed and pending excluded") { listOf("Payment failed: paid ₹500", "Paid ₹500 pending").forEach { check(parser.parse("gpay",it) == PaymentDetection.Ignored) } }
+    test("credit requires review") { check(candidate("Credited Rs. 10,000").let { it.direction == PaymentDirection.CREDIT && it.requiresReview }) }
+    test("refund separated") { check(candidate("Refunded ₹500 UTR 123456789012").direction == PaymentDirection.REFUND) }
+    test("unconfirmed refund reviewed") { check(parser.parse("gpay", "Refund ₹500") is PaymentDetection.Review) }
+    test("balance ambiguity reviewed") { check(parser.parse("bank", "Debited ₹500.00 Balance ₹4000") is PaymentDetection.Review) }
+    test("invalid commas reviewed") { check(parser.parse("bank", "Debited ₹1,2,3") is PaymentDetection.Review) }
+    test("invalid precision reviewed") { check(parser.parse("bank", "Debited ₹1.123") is PaymentDetection.Review) }
+    test("duplicate across sources") { val a = candidate("Paid ₹500 UTR 123456789012"); val b = candidate("Debited INR 500 UPI ref 123456789012", "bank"); check(PaymentDeduplication.assess(b,listOf(a)) == DuplicateDecision.DUPLICATE) }
+    test("different amount same reference conflict") { val a = candidate("Paid ₹500 UTR 123456789012"); val b = candidate("Paid ₹600 UTR 123456789012"); check(PaymentDeduplication.assess(b,listOf(a)) == DuplicateDecision.CONFLICT) }
+    test("refund not merged with debit") { val a = candidate("Paid ₹500 UTR 123456789012"); val b = candidate("Refunded ₹500 UTR 123456789012"); check(PaymentDeduplication.assess(b,listOf(a)) == DuplicateDecision.NEW_CANDIDATE) }
+    test("missing reference never auto-merged") { val a = candidate("Paid ₹500"); check(PaymentDeduplication.assess(a,listOf(a)) == DuplicateDecision.REVIEW_NO_REFERENCE) }
+    println("$passed tests passed")
+}

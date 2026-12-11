@@ -1,0 +1,12 @@
+package com.lifeos.app
+import android.app.Application
+import androidx.room.Room
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+class LifeOSApplication : Application() {
+    val database: LifeDatabase by lazy {
+        System.loadLibrary("sqlcipher")
+        Room.databaseBuilder(this, LifeDatabase::class.java, "lifeos.db")
+            .openHelperFactory(SupportOpenHelperFactory(LocalKey.load(this))).build().also { it.openHelper.writableDatabase }
+    }
+    val repository by lazy { LifeRepository(database) }
+}

@@ -1,0 +1,4 @@
+# Offline-first architecture
+Room is the source of truth. Local mutations and outbox records are atomic. Cloud transport, owner isolation, immutable operation payloads, retries, acknowledgement and conflict resolution are not implemented yet.
+Use Firebase Spark and Google sign-in. Finance must be client-encrypted with recoverable keys before sync. Separate company data and private data; use deny-by-default Firestore rules and test membership revocation. No raw notification text or financial information in Git. Device-only encryption key loss can destroy unsynced records. Verify database opening, migrations, airplane-mode persistence, sync conflicts, and role authorization before production.
+Company splits use integer paise, approval revisions and idempotent settlements. Sign-off is an app acknowledgement, not a certified digital signature.

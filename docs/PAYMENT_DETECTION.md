@@ -1,0 +1,2 @@
+# Local payment candidate parser
+The parser is not a running Android service. Future notification adapter must use explicit permission and source allowlisting. Process text transiently, exclude OTPs and failed/pending notifications, and store only sanitized candidates locally. Missing references and conflicting amounts require review. All candidates currently require confirmation. Do not claim full transaction coverage or verified bank balance.
