@@ -323,7 +323,7 @@ class MainActivity : FragmentActivity() {
     Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); showAccounts=false; showPlanning=false; showBills=false; showInbox=false; showReports=false; error=""},icon={Text(listOf("⌂","₹","✓","◷","⚙")[i])},label={Text(label)},enabled=!busy) } } }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             item { Spacer(Modifier.height(12.dp)); Text("LifeOS",style=MaterialTheme.typography.headlineLarge); Text("Local mode · $pending queued changes · cloud not connected",style=MaterialTheme.typography.bodySmall) }
-            if(tab==4) item { AppearanceSettings(palette, mode, onPalette, onMode); HorizontalDivider(); CloudAccountScreen(); HorizontalDivider(); BackupScreen(repo.backup); HorizontalDivider(); CloudVaultScreen(); HorizontalDivider(); Text("App protection",style=MaterialTheme.typography.titleLarge); Row{Column(Modifier.weight(1f)){Text("Require device authentication");Text("Locks when the app leaves the foreground.",style=MaterialTheme.typography.bodySmall)};Switch(checked=lockEnabled,onCheckedChange=onLockChange)}; if(lockError.isNotBlank())Text(lockError,color=MaterialTheme.colorScheme.error) }
+            if(tab==4) item { AppearanceSettings(palette, mode, onPalette, onMode); HorizontalDivider(); CloudAccountScreen(); HorizontalDivider(); BackupScreen(repo.backup); HorizontalDivider(); CloudVaultScreen(); HorizontalDivider(); Text("App protection",style=MaterialTheme.typography.titleLarge); Row{Column(Modifier.weight(1f)){Text("Require device authentication");Text("Locks when the app leaves the foreground.",style=MaterialTheme.typography.bodySmall)};Switch(checked=lockEnabled,onCheckedChange=onLockChange)}; if(lockError.isNotBlank())Text(lockError,color=MaterialTheme.colorScheme.error); HorizontalDivider(); ReminderSettings() }
             if(tab==0 || tab==1) item {
                 Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer)){
                     Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -389,11 +389,13 @@ class MainActivity : FragmentActivity() {
                     FilterChip(selected=taskSection==0,onClick={taskSection=0},label={Text("Personal")})
                     FilterChip(selected=taskSection==1,onClick={taskSection=1},label={Text("Company")})
                     FilterChip(selected=taskSection==2,onClick={taskSection=2},label={Text("Shared")})
+                    FilterChip(selected=taskSection==3,onClick={taskSection=3},label={Text("Habits")})
                 }
             }
             if(tab==2 && taskSection==0) item { AdvancedTasksScreen(repo) }
             if(tab==2 && taskSection==1) item { CompanyScreen(repo.company) }
             if(tab==2 && taskSection==2) item { CloudFriendsScreen() }
+            if(tab==2 && taskSection==3) item { HabitScreen(repo.habits) }
             if(tab==3) item { FocusScreen(repo) }
             if(tab==1 && !showAccounts && !showPlanning && !showBills && !showInbox && !showReports) items(expenses.filter{filter==null || it.kind==filter?.name},key={it.id}) { e ->
                 Card(Modifier.fillMaxWidth()){

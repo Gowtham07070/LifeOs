@@ -28,7 +28,18 @@ class OfflineLedgerTest {
     private fun open(passphrase: ByteArray = key): LifeDatabase {
         return Room.databaseBuilder(context, LifeDatabase::class.java, name)
             .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
-            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8).build()
+            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9).build()
+    }
+
+    @Test fun habitCheckinsAreIdempotent()=runBlocking{
+        val repo=LifeRepository(open().also{db=it})
+        repo.habits.add("Read")
+        val habit=repo.habits.habits.first().single()
+        val date=java.time.LocalDate.now()
+        repo.habits.check(habit.id,date,true);repo.habits.check(habit.id,date,true)
+        assertEquals(1,repo.habits.days.first().size)
+        repo.habits.check(habit.id,date,false);assertTrue(repo.habits.days.first().isEmpty())
+        repo.habits.archive(habit.id);assertFalse(repo.habits.habits.first().single().active)
     }
 
     @Test fun encryptedBackupRestoresOnlyEmptyVault()=runBlocking{

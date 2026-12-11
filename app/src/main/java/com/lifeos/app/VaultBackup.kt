@@ -11,9 +11,9 @@ import org.json.JSONObject
 
 class VaultBackup(private val db:LifeDatabase){
     companion object{
-        private const val SCHEMA=8
+        private const val SCHEMA=9
         private const val MAX_ROWS=250_000
-        private val tables=listOf("accounts","expenses","transfers","savings_goals","savings_movements","budgets","bills","bill_payments","payment_inbox","task_projects","tasks","subtasks","focus_sessions","workspaces","workspace_members","company_expenses","company_shares","company_repayments","assignment_drafts","outbox")
+        private val tables=listOf("accounts","expenses","transfers","savings_goals","savings_movements","budgets","bills","bill_payments","payment_inbox","task_projects","tasks","subtasks","focus_sessions","workspaces","workspace_members","company_expenses","company_shares","company_repayments","assignment_drafts","outbox","habits","habit_days")
     }
     private data class Col(val name:String,val type:String,val required:Boolean)
     private fun columns(sql:SupportSQLiteDatabase,table:String):List<Col>{
@@ -57,15 +57,17 @@ class VaultBackup(private val db:LifeDatabase){
         val plain=BackupCipher.decrypt(envelope,password)
         try{
             val root=JSONObject(String(plain,Charsets.UTF_8))
-            require(root.getInt("schema")==SCHEMA){"Backup requires the same database schema"}
+            val version=root.getInt("schema")
+            require(version in 8..SCHEMA){"Unsupported backup schema"}
+            val importTables=if(version==8)tables.filterNot{it in setOf("habits","habit_days")} else tables
             val data=root.getJSONObject("tables")
-            require(data.keys().asSequence().toSet()==tables.toSet())
+            require(data.keys().asSequence().toSet()==importTables.toSet())
             db.withTransaction{
                 val sql=db.openHelper.writableDatabase
                 require(sql.version==SCHEMA)
                 for(table in tables)sql.query("SELECT COUNT(*) FROM "+quote(table)).use{c->check(c.moveToFirst()&&c.getLong(0)==0L){"Restore requires an empty vault"}}
                 var total=0
-                for(table in tables){
+                for(table in importTables){
                     val spec=data.getJSONObject(table)
                     val cols=columns(sql,table)
                     val stored=spec.getJSONArray("columns")

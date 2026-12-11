@@ -96,8 +96,8 @@ interface LifeDao {
     @Query("UPDATE focus_sessions SET finishedAt=:at,status=:status WHERE id=:id AND status='RUNNING'") suspend fun finishFocus(id:String,at:Long,status:String):Int
     @Insert suspend fun enqueue(op: Outbox)
 }
-@Database(entities = [Expense::class, Task::class, Outbox::class, Account::class, Transfer::class, SavingsGoal::class, SavingsMovement::class, MonthlyBudget::class, Bill::class, BillPayment::class, DetectedPayment::class, TaskProject::class, Subtask::class, FocusSession::class, Workspace::class, WorkspaceMember::class, CompanyExpense::class, CompanyShare::class, CompanyRepayment::class, AssignmentDraft::class], version = 8, exportSchema = true)
-abstract class LifeDatabase : RoomDatabase() { abstract fun dao(): LifeDao; abstract fun companyDao():CompanyDao }
+@Database(entities = [Expense::class, Task::class, Outbox::class, Account::class, Transfer::class, SavingsGoal::class, SavingsMovement::class, MonthlyBudget::class, Bill::class, BillPayment::class, DetectedPayment::class, TaskProject::class, Subtask::class, FocusSession::class, Workspace::class, WorkspaceMember::class, CompanyExpense::class, CompanyShare::class, CompanyRepayment::class, AssignmentDraft::class, Habit::class, HabitDay::class], version = 9, exportSchema = true)
+abstract class LifeDatabase : RoomDatabase() { abstract fun dao(): LifeDao; abstract fun companyDao():CompanyDao; abstract fun habitDao():HabitDao }
 
 val MIGRATION_1_2 = object : Migration(1,2) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -160,5 +160,12 @@ val MIGRATION_7_8=object:Migration(7,8){
         db.execSQL("CREATE TABLE IF NOT EXISTS company_shares (id TEXT NOT NULL PRIMARY KEY,expenseId TEXT NOT NULL,memberId TEXT NOT NULL,amountPaise INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS company_repayments (id TEXT NOT NULL PRIMARY KEY,shareId TEXT NOT NULL,amountPaise INTEGER NOT NULL,createdAt INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS assignment_drafts (id TEXT NOT NULL PRIMARY KEY,workspaceId TEXT NOT NULL,memberId TEXT NOT NULL,title TEXT NOT NULL,dueDate TEXT,createdAt INTEGER NOT NULL)")
+    }
+}
+
+val MIGRATION_8_9=object:Migration(8,9){
+    override fun migrate(db:SupportSQLiteDatabase){
+        db.execSQL("CREATE TABLE IF NOT EXISTS habits (id TEXT NOT NULL PRIMARY KEY,title TEXT NOT NULL,createdDate TEXT NOT NULL,active INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS habit_days (habitId TEXT NOT NULL,day TEXT NOT NULL,PRIMARY KEY(habitId,day))")
     }
 }

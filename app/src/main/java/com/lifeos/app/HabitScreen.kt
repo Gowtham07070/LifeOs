@@ -1,0 +1,40 @@
+package com.lifeos.app
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.*
+import java.time.LocalDate
+
+@Composable internal fun HabitScreen(repo:HabitRepository){
+    val habits by repo.habits.collectAsStateWithLifecycle(initialValue=emptyList())
+    val days by repo.days.collectAsStateWithLifecycle(initialValue=emptyList())
+    var title by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var error by remember{mutableStateOf("")}
+    var today by remember{mutableStateOf(LocalDate.now())}
+    var archive by remember{mutableStateOf<Habit?>(null)}
+    val scope=rememberCoroutineScope()
+    LaunchedEffect(Unit){while(true){today=LocalDate.now();delay(60000)}}
+    fun submit(block:suspend()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:CancellationException){throw e}catch(_:Exception){error="Unable to save habit."}finally{busy=false}}}
+    archive?.let{h->AlertDialog(onDismissRequest={archive=null},title={Text("Archive habit?")},text={Text("Your check-in history is retained.")},confirmButton={TextButton(onClick={submit{repo.archive(h.id);archive=null}}){Text("Archive")}},dismissButton={TextButton(onClick={archive=null}){Text("Cancel")}})}
+    Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+        Text("Daily habits",style=MaterialTheme.typography.headlineSmall)
+        Text("Today · "+today)
+        habits.filter{it.active}.forEach{h->
+            val dates=days.filter{it.habitId==h.id}.map{it.day}.toSet()
+            val done=today.toString() in dates
+            var streak=0;var d=if(done)today else today.minusDays(1)
+            while(d.toString() in dates){streak++;d=d.minusDays(1)}
+            Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
+                Row{Checkbox(checked=done,onCheckedChange={submit{repo.check(h.id,today,it)}},enabled=!busy);Column(Modifier.padding(top=8.dp)){Text(h.title,style=MaterialTheme.typography.titleMedium);Text("$streak day streak")}}
+                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){(6 downTo 0).forEach{offset->val date=today.minusDays(offset.toLong());FilterChip(selected=date.toString() in dates,enabled=!busy&&date>=LocalDate.parse(h.createdDate),onClick={submit{repo.check(h.id,date,date.toString() !in dates)}},label={Text(date.dayOfWeek.name.take(1))})}}
+                TextButton(enabled=!busy,onClick={archive=h}){Text("Archive")}
+            }}
+        }
+        OutlinedTextField(title,{title=it},label={Text("New daily habit")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+        Button(enabled=!busy&&title.isNotBlank(),onClick={submit{repo.add(title);title=""}}){Text("Create habit")}
+        Text("Completed archived habits: "+habits.count{!it.active})
+        if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
+    }
+}

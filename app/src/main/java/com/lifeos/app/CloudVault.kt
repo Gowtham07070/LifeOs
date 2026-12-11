@@ -79,8 +79,8 @@ internal class CloudVault(private val context:Context){
         WorkManager.getInstance(context).cancelUniqueWork("lifeos-vault-now")
     }
     suspend fun upload()=uploadMutex.withLock {
-        val uid=owner?:return
-        if(!enabled||auth.currentUser?.uid!=uid)return
+        val uid=owner?:return@withLock
+        if(!enabled||auth.currentUser?.uid!=uid)return@withLock
         val encoded=prefs.getString("secret",null)?:error("Recovery key unavailable")
         val bytes=DeviceSecret.open(alias,encoded,uid)
         val password=String(bytes,Charsets.UTF_8).toCharArray();bytes.fill(0)
