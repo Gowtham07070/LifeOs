@@ -252,6 +252,7 @@ class MainActivity : FragmentActivity() {
     private var authenticating by mutableStateOf(false)
     private var lockError by mutableStateOf("")
     private var requestedTab by mutableIntStateOf(0)
+    private var permissionSetup by mutableStateOf(false)
     private val lockPrefs by lazy { getSharedPreferences(AppLock.PREFS, MODE_PRIVATE) }
     private fun unlock(){ if(authenticating)return; authenticating=true;lockError=""; AppLock.authenticate(this,{authenticating=false;locked=false},{authenticating=false;lockError=it}) }
     override fun onStop(){super.onStop();if(lockPrefs.getBoolean("enabled",false)&&!authenticating)locked=true}
@@ -265,6 +266,8 @@ class MainActivity : FragmentActivity() {
         locked=lockEnabledState
         requestedTab=intent.getIntExtra("start_tab",0).coerceIn(0,4)
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
+        val setupPrefs=getSharedPreferences("permission_setup",MODE_PRIVATE)
+        permissionSetup=!setupPrefs.getBoolean("v26_completed",false)
         setContent {
             var palette by remember { mutableStateOf(AppPalette.entries.firstOrNull { it.name == prefs.getString("palette", null) } ?: AppPalette.OBSIDIAN) }
             var mode by remember { mutableStateOf(AppearanceMode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: AppearanceMode.DARK) }
@@ -293,7 +296,9 @@ class MainActivity : FragmentActivity() {
                         Text("LifeOS locked",style=MaterialTheme.typography.headlineMedium)
                         Button(enabled=!authenticating,onClick={unlock()}){Text("Unlock")}
                         if(lockError.isNotBlank())Text(lockError)
-                    } else if(current != null) LifeScreen(current, palette, mode, requestedTab,
+                    } else if(permissionSetup) PermissionSetup(onFinish={setupPrefs.edit().putBoolean("v26_completed",true).apply();permissionSetup=false})
+                    else if(current != null) LifeScreen(current, palette, mode, requestedTab,
+                        onPermissionSetup={permissionSetup=true},
                         lockEnabled=lockEnabledState,
                         onLockChange={enabled->
                             if(AppLock.available(this)&&!authenticating){
@@ -310,6 +315,7 @@ class MainActivity : FragmentActivity() {
 }
 @Composable private fun LifeScreen(
     repo: LifeRepository, palette: AppPalette, mode: AppearanceMode, requestedTab:Int,
+    onPermissionSetup:()->Unit,
     lockEnabled:Boolean,onLockChange:(Boolean)->Unit,lockError:String,
     onPalette: (AppPalette) -> Unit, onMode: (AppearanceMode) -> Unit
 ) {
@@ -375,7 +381,7 @@ class MainActivity : FragmentActivity() {
                 Text(listOf("Your life, organized","Finance","Tasks & habits","Digital discipline","Settings")[tab],style=MaterialTheme.typography.headlineMedium)
                 Text(if(tab==0)"Life, beautifully in balance." else if(tab==1)"Private ledger" else if(tab==2)"Make time for what matters." else if(tab==3)"Less scrolling. More living." else "Your app, your preferences.",color=MaterialTheme.colorScheme.onSurfaceVariant,style=MaterialTheme.typography.bodyMedium)
             }
-            if(tab==4) item { AppearanceSettings(palette, mode, onPalette, onMode); HorizontalDivider(); CloudAccountScreen(); HorizontalDivider(); BackupScreen(repo.backup); HorizontalDivider(); CloudVaultScreen(); HorizontalDivider(); Text("App protection",style=MaterialTheme.typography.titleLarge); Row{Column(Modifier.weight(1f)){Text("Require device authentication");Text("Locks when the app leaves the foreground.",style=MaterialTheme.typography.bodySmall)};Switch(checked=lockEnabled,onCheckedChange=onLockChange)}; if(lockError.isNotBlank())Text(lockError,color=MaterialTheme.colorScheme.error); HorizontalDivider(); ReminderSettings() }
+            if(tab==4) item { OutlinedButton(onClick=onPermissionSetup,modifier=Modifier.fillMaxWidth()){Text("Permissions & setup")}; HorizontalDivider(); AppearanceSettings(palette, mode, onPalette, onMode); HorizontalDivider(); CloudAccountScreen(); HorizontalDivider(); BackupScreen(repo.backup); HorizontalDivider(); CloudVaultScreen(); HorizontalDivider(); Text("App protection",style=MaterialTheme.typography.titleLarge); Row{Column(Modifier.weight(1f)){Text("Require device authentication");Text("Locks when the app leaves the foreground.",style=MaterialTheme.typography.bodySmall)};Switch(checked=lockEnabled,onCheckedChange=onLockChange)}; if(lockError.isNotBlank())Text(lockError,color=MaterialTheme.colorScheme.error); HorizontalDivider(); ReminderSettings() }
             if(tab==0 || tab==1) item {
                 Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer)){
                     Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){

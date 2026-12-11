@@ -17,6 +17,20 @@ class NavigationSmokeTest {
         val context=instrumentation.targetContext
         val device=UiDevice.getInstance(instrumentation)
         context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        val setup=device.wait(Until.findObject(By.text("Set up LifeOS")),10000)
+        if(setup!=null){
+            // On a fresh install, decline optional permissions; local functionality must still work.
+            val skip=device.wait(Until.findObject(By.text("Set up later")),1000)
+            if(skip!=null)skip.click() else {
+                repeat(6){
+                    if(device.hasObject(By.text("Set up later")))return@repeat
+                    device.swipe(device.displayWidth/2,device.displayHeight*3/4,device.displayWidth/2,device.displayHeight/4,20)
+                }
+                val button=device.wait(Until.findObject(By.text("Set up later")),5000)
+                assertNotNull("Permission setup must be skippable",button)
+                button.click()
+            }
+        }
         assertTrue("LifeOS should open",device.wait(Until.hasObject(By.text("LifeOS")),20000))
         for(tab in listOf("Finance","Tasks","Focus","Settings")){
             val button=device.wait(Until.findObject(By.descContains("Open "+tab)),10000) ?: device.wait(Until.findObject(By.text(tab)),10000)
