@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.lifeos.app
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -27,7 +29,7 @@ import java.time.LocalDate
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Tasks & projects",style=MaterialTheme.typography.headlineSmall)
         Text("Private tasks · saved offline",style=MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("All","Today","Board").forEach{v->FilterChip(selected=view==v,onClick={view=v},label={Text(v)})}}
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){listOf("All","Today","Board").forEach{v->FilterChip(selected=view==v,onClick={view=v},label={Text(v)})}}
         val today=LocalDate.now().toString()
         val visible=if(view=="Today")tasks.filter{it.dueDate==today || (!it.done && it.dueDate?.let{d->d<today}==true)}else tasks
         val groups=if(view=="Board")listOf("TODO","DOING","DONE").map{s->s to visible.filter{it.status==s}}else listOf("Tasks" to visible.sortedWith(compareBy<Task>{it.done}.thenBy{it.dueDate?:"9999"}.thenBy{if(it.priority=="HIGH")0 else if(it.priority=="NORMAL")1 else 2}))
@@ -40,11 +42,11 @@ import java.time.LocalDate
                 if(t.notes.isNotBlank())Text(t.notes)
                 if(t.projectId!=null)Text(projects.firstOrNull{it.id==t.projectId}?.title?:"Project")
                 if(t.repeatRule!="NONE")Text("Repeats "+t.repeatRule.lowercase())
-                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){listOf("TODO","DOING","DONE").forEach{s->FilterChip(selected=t.status==s,onClick={submit{repo.setTaskStatus(t,s)}},enabled=!busy,label={Text(when(s){"TODO"->"To do";"DOING"->"Doing";else->"Done"})})}}
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){listOf("TODO","DOING","DONE").forEach{s->FilterChip(selected=t.status==s,onClick={submit{repo.setTaskStatus(t,s)}},enabled=!busy,label={Text(when(s){"TODO"->"To do";"DOING"->"Doing";else->"Done"})})}}
                 val subs=subtasks.filter{it.taskId==t.id}
                 Text("Checklist: ${subs.count{it.done}}/${subs.size}",style=MaterialTheme.typography.bodySmall)
                 subs.forEach{s->Row{Checkbox(s.done,{done->submit{repo.toggleSubtask(s.id,done)}},enabled=!busy);Text(s.title,Modifier.padding(top=12.dp))}}
-                Row{TextButton(enabled=!busy,onClick={editing=t;title=t.title;notes=t.notes;priority=t.priority;due=t.dueDate.orEmpty();repeat=t.repeatRule;project=t.projectId}){Text("Edit")};TextButton(enabled=!busy,onClick={checklistTask=t.id}){Text("Add subtask")};TextButton(enabled=!busy,onClick={removing=t}){Text("Delete")}}
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){TextButton(enabled=!busy,onClick={editing=t;title=t.title;notes=t.notes;priority=t.priority;due=t.dueDate.orEmpty();repeat=t.repeatRule;project=t.projectId}){Text("Edit")};TextButton(enabled=!busy,onClick={checklistTask=t.id}){Text("Add subtask")};TextButton(enabled=!busy,onClick={removing=t}){Text("Delete")}}
             }}}
         }
         checklistTask?.let{id->Text("New checklist item");OutlinedTextField(subTitle,{subTitle=it},label={Text("Item")},modifier=Modifier.fillMaxWidth());Button(enabled=!busy && subTitle.isNotBlank(),onClick={submit{repo.addSubtask(id,subTitle);subTitle="";checklistTask=null}}){Text("Add item")};TextButton(onClick={checklistTask=null}){Text("Cancel")}}
@@ -53,12 +55,12 @@ import java.time.LocalDate
         OutlinedTextField(title,{title=it},label={Text("Task title")},modifier=Modifier.fillMaxWidth())
         OutlinedTextField(notes,{notes=it},label={Text("Notes")},modifier=Modifier.fillMaxWidth())
         OutlinedTextField(due,{due=it},label={Text("Deadline YYYY-MM-DD (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("LOW","NORMAL","HIGH").forEach{p->FilterChip(selected=priority==p,onClick={priority=p},label={Text(p.lowercase().replaceFirstChar{it.uppercase()})})}}
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){listOf("LOW","NORMAL","HIGH").forEach{p->FilterChip(selected=priority==p,onClick={priority=p},label={Text(p.lowercase().replaceFirstChar{it.uppercase()})})}}
         var repeatMenu by remember{mutableStateOf(false)}
         Box{OutlinedButton(onClick={repeatMenu=true}){Text("Repeat: "+repeat)};DropdownMenu(expanded=repeatMenu,onDismissRequest={repeatMenu=false}){listOf("NONE","DAILY","WEEKLY","MONTHLY").forEach{r->DropdownMenuItem(text={Text(r)},onClick={repeat=r;repeatMenu=false})}}}
         var projectMenu by remember{mutableStateOf(false)}
         Box{OutlinedButton(onClick={projectMenu=true}){Text(projects.firstOrNull{it.id==project}?.title?:"No project")};DropdownMenu(expanded=projectMenu,onDismissRequest={projectMenu=false}){DropdownMenuItem(text={Text("No project")},onClick={project=null;projectMenu=false});projects.forEach{p->DropdownMenuItem(text={Text(p.title)},onClick={project=p.id;projectMenu=false})}}}
-        Row{Button(enabled=!busy && title.isNotBlank(),onClick={submit{repo.saveTask(editing,title,priority,due.trim().takeIf{it.isNotEmpty()},notes,repeat,project);reset()}}){Text("Save task")};if(editing!=null)TextButton(onClick={reset()}){Text("Cancel")}}
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Button(enabled=!busy && title.isNotBlank(),onClick={submit{repo.saveTask(editing,title,priority,due.trim().takeIf{it.isNotEmpty()},notes,repeat,project);reset()}}){Text("Save task")};if(editing!=null)TextButton(onClick={reset()}){Text("Cancel")}}
         HorizontalDivider()
         Text("New project",style=MaterialTheme.typography.titleMedium)
         OutlinedTextField(projectTitle,{projectTitle=it},label={Text("Project name")},modifier=Modifier.fillMaxWidth())

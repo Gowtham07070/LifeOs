@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.lifeos.app
 
 import android.os.Bundle
@@ -13,6 +15,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
@@ -195,7 +198,7 @@ private fun AppearanceSettings(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(option.label, style = MaterialTheme.typography.titleMedium)
                         Text(option.description, style = MaterialTheme.typography.bodySmall)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                             option.swatches.forEach { swatch ->
                                 Box(Modifier.size(23.dp).background(swatch, CircleShape)
                                     .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
@@ -320,8 +323,10 @@ class MainActivity : FragmentActivity() {
             confirmButton={TextButton(enabled=!busy,onClick={perform { repo.removeEntry(row); if(editing?.id==row.id) resetEntry(); deleting=null }}){Text("Delete")}},
             dismissButton={TextButton(enabled=!busy,onClick={deleting=null}){Text("Cancel")}})
     }
-    Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); showAccounts=false; showPlanning=false; showBills=false; showInbox=false; showReports=false; error=""},icon={Text(listOf("⌂","₹","✓","◷","⚙")[i])},label={Text(label)},enabled=!busy) } } }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); showAccounts=false; showPlanning=false; showBills=false; showInbox=false; showReports=false; error=""},icon={Text(listOf("⌂","₹","✓","◷","⚙")[i])},label={Text(label,maxLines=1,overflow=TextOverflow.Ellipsis)},alwaysShowLabel=false,enabled=!busy) } } }) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding).imePadding(),contentAlignment=Alignment.TopCenter){
+        val sidePadding=if(maxWidth<360.dp)12.dp else if(maxWidth<600.dp)16.dp else 24.dp
+        LazyColumn(Modifier.widthIn(max=760.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=sidePadding),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             item { Spacer(Modifier.height(12.dp)); Text("LifeOS",style=MaterialTheme.typography.headlineLarge); Text("Local mode · $pending queued changes · cloud not connected",style=MaterialTheme.typography.bodySmall) }
             if(tab==4) item { AppearanceSettings(palette, mode, onPalette, onMode); HorizontalDivider(); CloudAccountScreen(); HorizontalDivider(); BackupScreen(repo.backup); HorizontalDivider(); CloudVaultScreen(); HorizontalDivider(); Text("App protection",style=MaterialTheme.typography.titleLarge); Row{Column(Modifier.weight(1f)){Text("Require device authentication");Text("Locks when the app leaves the foreground.",style=MaterialTheme.typography.bodySmall)};Switch(checked=lockEnabled,onCheckedChange=onLockChange)}; if(lockError.isNotBlank())Text(lockError,color=MaterialTheme.colorScheme.error); HorizontalDivider(); ReminderSettings() }
             if(tab==0 || tab==1) item {
@@ -339,11 +344,11 @@ class MainActivity : FragmentActivity() {
             if(tab==1) item {
                 val current=when{showAccounts->1;showPlanning->2;showBills->3;showInbox->4;showReports->5;else->0}
                 Column {
-                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         listOf("Ledger","Accounts","Planning").forEachIndexed{i,label->FilterChip(selected=current==i,enabled=!busy,onClick={showAccounts=i==1;showPlanning=i==2;showBills=false;showInbox=false;showReports=false;resetEntry()},label={Text(label)})}
                     }
-                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        FilterChip(selected=showBills,enabled=!busy,onClick={showAccounts=false;showPlanning=false;showBills=true;showInbox=false;resetEntry()},label={Text("Bills & EMI")})
+                    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                        FilterChip(selected=showBills,enabled=!busy,onClick={showAccounts=false;showPlanning=false;showBills=true;showInbox=false;showReports=false;resetEntry()},label={Text("Bills & EMI")})
                         FilterChip(selected=showInbox,enabled=!busy,onClick={showAccounts=false;showPlanning=false;showBills=false;showInbox=true;showReports=false;resetEntry()},label={Text("Payment inbox")})
                         FilterChip(selected=showReports,enabled=!busy,onClick={showAccounts=false;showPlanning=false;showBills=false;showInbox=false;showReports=true;resetEntry()},label={Text("Reports")})
                     }
@@ -356,7 +361,7 @@ class MainActivity : FragmentActivity() {
             if(tab==1 && showPlanning) item { PlanningScreen(repo) }
             if(tab==1 && !showAccounts && !showPlanning && !showBills && !showInbox && !showReports) item {
                 Text(if(editing==null) "New private transaction" else "Edit transaction",style=MaterialTheme.typography.titleLarge)
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     EntryKind.entries.forEach { option ->
                         FilterChip(selected=kind==option,onClick={kind=option;category="Other"},enabled=!busy,label={Text(if(option==EntryKind.INCOME)"Income" else "Expense")})
                     }
@@ -372,20 +377,20 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 AccountPicker("Account",accounts,accountId,true,!busy){accountId=it}
-                Row {
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     Button(onClick={perform { repo.saveEntry(editing,name,amount,kind,category,accountId); resetEntry() }},enabled=!busy && name.isNotBlank() && amount.isNotBlank()){Text("Save locally")}
                     if(editing!=null) TextButton(onClick={resetEntry()},enabled=!busy){Text("Cancel")}
                 }
                 if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
                 Text("Transactions",style=MaterialTheme.typography.titleLarge)
-                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     listOf(null,EntryKind.INCOME,EntryKind.EXPENSE).forEach { option ->
                         FilterChip(selected=filter==option,onClick={filter=option},label={Text(when(option){null->"All";EntryKind.INCOME->"Income";EntryKind.EXPENSE->"Expenses"})})
                     }
                 }
             }
             if(tab==2) item {
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     FilterChip(selected=taskSection==0,onClick={taskSection=0},label={Text("Personal")})
                     FilterChip(selected=taskSection==1,onClick={taskSection=1},label={Text("Company")})
                     FilterChip(selected=taskSection==2,onClick={taskSection=2},label={Text("Shared")})
@@ -399,12 +404,11 @@ class MainActivity : FragmentActivity() {
             if(tab==3) item { FocusScreen(repo) }
             if(tab==1 && !showAccounts && !showPlanning && !showBills && !showInbox && !showReports) items(expenses.filter{filter==null || it.kind==filter?.name},key={it.id}) { e ->
                 Card(Modifier.fillMaxWidth()){
-                    Column(Modifier.padding(16.dp)){
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            Column(Modifier.weight(1f)){Text(e.title);Text(e.category+" · "+(accounts.firstOrNull{it.id==e.accountId}?.name?:"Unassigned")+" · "+(if(e.kind=="INCOME")"Income" else "Expense"),style=MaterialTheme.typography.bodySmall)}
-                            Text((if(e.kind=="INCOME")"+" else "−")+Money.display(e.amountPaise))
-                        }
-                        Row {
+                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                        Text(e.title,style=MaterialTheme.typography.titleMedium)
+                        Text(e.category+" · "+(accounts.firstOrNull{it.id==e.accountId}?.name?:"Unassigned")+" · "+(if(e.kind=="INCOME")"Income" else "Expense"),style=MaterialTheme.typography.bodySmall)
+                        Text((if(e.kind=="INCOME")"+" else "−")+Money.display(e.amountPaise),style=MaterialTheme.typography.titleLarge)
+                        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                             TextButton(enabled=!busy,onClick={editing=e;name=e.title;amount=java.math.BigDecimal.valueOf(e.amountPaise,2).toPlainString();kind=EntryKind.valueOf(e.kind);category=e.category;accountId=e.accountId;error=""}){Text("Edit")}
                             TextButton(enabled=!busy,onClick={deleting=e}){Text("Delete")}
                         }
@@ -412,6 +416,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
             item { Spacer(Modifier.height(20.dp)) }
+        }
         }
     }
 }

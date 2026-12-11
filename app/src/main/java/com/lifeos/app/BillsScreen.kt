@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.lifeos.app
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -30,7 +32,7 @@ import java.time.LocalDate
             if(b.active){val next=BillSchedule.due(b.firstDue,b.intervalMonths,b.paidCount);Text("Next due: "+next+(if(LocalDate.parse(next)<LocalDate.now())" · overdue" else ""))}
             else Text(if(b.installments!=null && b.paidCount>=b.installments)"Completed" else "Stopped")
             Text(if(b.installments==null)"Payments recorded: "+b.paidCount else "${b.paidCount} / ${b.installments} installments")
-            if(b.active)Row{TextButton(enabled=!busy,onClick={confirm=b}){Text("Mark paid")};TextButton(enabled=!busy,onClick={stopping=b}){Text("Stop tracking")}}
+            if(b.active)FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){TextButton(enabled=!busy,onClick={confirm=b}){Text("Mark paid")};TextButton(enabled=!busy,onClick={stopping=b}){Text("Stop tracking")}}
         }}}
         Text("New recurring bill",style=MaterialTheme.typography.titleLarge)
         Row{listOf("Subscription","EMI").forEach{k->FilterChip(selected=kind==k,onClick={kind=k;interval=1},enabled=!busy,label={Text(k)},modifier=Modifier.padding(end=8.dp))}}

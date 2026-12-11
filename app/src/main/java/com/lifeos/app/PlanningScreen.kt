@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.lifeos.app
 
 import androidx.compose.foundation.layout.*
@@ -38,7 +40,7 @@ import kotlinx.coroutines.CancellationException
     fun submit(block:suspend()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:CancellationException){throw e}catch(_:Exception){error="Unable to save. Check the amount or available allocation."}finally{busy=false}}}
     Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
         Text("Financial planning",style=MaterialTheme.typography.headlineSmall)
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             FilterChip(selected=section==0,onClick={section=0;error=""},enabled=!busy,label={Text("Savings goals")})
             FilterChip(selected=section==1,onClick={section=1;error=""},enabled=!busy,label={Text("Budgets")})
         }
@@ -68,7 +70,7 @@ import kotlinx.coroutines.CancellationException
                 OutlinedButton(onClick={goalMenu=true},enabled=!busy && goals.isNotEmpty()){Text(goals.firstOrNull{it.id==allocationGoal}?.name?:"Select goal")}
                 DropdownMenu(expanded=goalMenu,onDismissRequest={goalMenu=false}){goals.forEach{g->DropdownMenuItem(text={Text(g.name)},onClick={allocationGoal=g.id;goalMenu=false})}}
             }
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 FilterChip(selected=!withdrawal,onClick={withdrawal=false},enabled=!busy,label={Text("Set aside")})
                 FilterChip(selected=withdrawal,onClick={withdrawal=true},enabled=!busy,label={Text("Withdraw")})
             }
@@ -78,7 +80,7 @@ import kotlinx.coroutines.CancellationException
             moves.take(20).forEach{m->Text((goals.firstOrNull{it.id==m.goalId}?.name?:"Goal")+" · "+Money.display(m.deltaPaise))}
         } else {
             Text("Monthly category budgets",style=MaterialTheme.typography.titleLarge)
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                 OutlinedButton(onClick={month=month.minusMonths(1)},enabled=!busy){Text("Previous")}
                 Text(month.toString(),modifier=Modifier.padding(top=12.dp))
                 OutlinedButton(onClick={month=month.plusMonths(1)},enabled=!busy){Text("Next")}

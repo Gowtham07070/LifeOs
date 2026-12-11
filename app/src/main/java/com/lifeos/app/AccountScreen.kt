@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.lifeos.app
 
 import androidx.compose.foundation.layout.*
@@ -59,7 +61,7 @@ import kotlinx.coroutines.CancellationException
         }
         Text("Add account",style=MaterialTheme.typography.titleLarge)
         OutlinedTextField(name,{name=it},label={Text("Account nickname")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Bank","Cash","Wallet").forEach{t->FilterChip(selected=type==t,onClick={type=t},enabled=!busy,label={Text(t)})}}
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){listOf("Bank","Cash","Wallet").forEach{t->FilterChip(selected=type==t,onClick={type=t},enabled=!busy,label={Text(t)})}}
         OutlinedTextField(opening,{opening=it},label={Text("Opening balance (₹, optional)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Text),enabled=!busy,modifier=Modifier.fillMaxWidth())
         Button(onClick={submit{repo.addAccount(name,type,opening);name="";opening=""}},enabled=!busy && name.isNotBlank()){Text("Create account")}
         HorizontalDivider()

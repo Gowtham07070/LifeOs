@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.lifeos.app
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -50,7 +52,7 @@ import kotlinx.coroutines.*
         Button(enabled=!busy&&name.isNotBlank(),onClick={submit{repo.create(name);name="";reload()}}){Text("Create shared company")}
         invitations.filter{it.status=="PENDING"||it.status=="ACCEPTED"}.forEach{m->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
             Text("Company "+m.companyId);Text(m.status)
-            if(m.status=="PENDING"){Row{TextButton(enabled=!busy,onClick={submit{repo.respond(m,"ACCEPTED");reload()}}){Text("Accept invitation")};TextButton(enabled=!busy,onClick={submit{repo.respond(m,"DECLINED");reload()}}){Text("Decline")}}}
+            if(m.status=="PENDING"){FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){TextButton(enabled=!busy,onClick={submit{repo.respond(m,"ACCEPTED");reload()}}){Text("Accept invitation")};TextButton(enabled=!busy,onClick={submit{repo.respond(m,"DECLINED");reload()}}){Text("Decline")}}}
             else TextButton(enabled=!busy,onClick={submit{repo.respond(m,"REVOKED");reload()}}){Text("Leave")}
         }}}
         var menu by remember{mutableStateOf(false)}

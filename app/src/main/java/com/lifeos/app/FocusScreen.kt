@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.lifeos.app
 
 import android.app.AppOpsManager
@@ -59,7 +61,7 @@ private fun usageReport(context:Context):UsageReport {
     }
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Digital discipline",style=MaterialTheme.typography.headlineMedium)
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             FilterChip(selected=section==0,onClick={section=0},label={Text("Focus timer")})
             FilterChip(selected=section==1,onClick={section=1;refreshUsage()},label={Text("Screen time")})
             FilterChip(selected=section==2,onClick={section=2},label={Text("Reels")})
@@ -76,7 +78,7 @@ private fun usageReport(context:Context):UsageReport {
                     Button(enabled=!busy,onClick={submit{repo.stopFocus(active.id)}}){Text("End session")}
                 }}
             }else{
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf(15,25,50).forEach{m->FilterChip(selected=minutes==m,onClick={minutes=m},label={Text("$m min")})}}
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){listOf(15,25,50).forEach{m->FilterChip(selected=minutes==m,onClick={minutes=m},label={Text("$m min")})}}
                 Box{OutlinedButton(onClick={menu=true}){Text(tasks.firstOrNull{it.id==taskId}?.title?:"No linked task")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){DropdownMenuItem(text={Text("No linked task")},onClick={taskId=null;menu=false});tasks.filter{!it.done}.forEach{t->DropdownMenuItem(text={Text(t.title)},onClick={taskId=t.id;menu=false})}}}
                 Button(enabled=!busy,onClick={submit{now=System.currentTimeMillis();repo.startFocus(minutes,taskId,now)}}){Text("Start focus")}
             }

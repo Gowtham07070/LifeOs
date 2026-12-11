@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.lifeos.app
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -19,7 +21,7 @@ import java.time.ZoneId
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
         Text("Financial reports",style=MaterialTheme.typography.headlineSmall)
         Text("Private, recorded transactions only. Transfers, opening balances and savings allocations are excluded.",style=MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             OutlinedButton(onClick={month=month.minusMonths(1)}){Text("Previous")}
             Text(month.toString(),Modifier.padding(top=14.dp))
             OutlinedButton(onClick={month=month.plusMonths(1)}){Text("Next")}

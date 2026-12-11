@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.lifeos.app
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -77,7 +79,7 @@ import kotlinx.coroutines.*
             splitId?.let{id->
                 Text("Allocate expense",style=MaterialTheme.typography.titleLarge)
                 Text("Once allocated, shares are fixed in this version.")
-                Row{FilterChip(selected=!custom,onClick={custom=false},label={Text("Equal")});Spacer(Modifier.width(8.dp));FilterChip(selected=custom,onClick={custom=true},label={Text("Fixed amount")})}
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){FilterChip(selected=!custom,onClick={custom=false},label={Text("Equal")});Spacer(Modifier.width(8.dp));FilterChip(selected=custom,onClick={custom=true},label={Text("Fixed amount")})}
                 group.forEach{m->Row{Checkbox(m.id in picked,{checked->picked=if(checked)picked+m.id else picked-m.id},enabled=!busy);Text(m.name,Modifier.padding(top=12.dp))};if(custom&&m.id in picked)OutlinedTextField(fixed[m.id].orEmpty(),{fixed=fixed+(m.id to it)},label={Text(m.name+" share (₹)")},modifier=Modifier.fillMaxWidth())}
                 Button(enabled=!busy&&picked.isNotEmpty(),onClick={submit{if(custom)repo.splitFixed(id,picked.associateWith{fixed[it].orEmpty()})else repo.splitEqual(id,picked.toList());splitId=null}}){Text("Confirm allocation")}
                 TextButton(onClick={splitId=null},enabled=!busy){Text("Cancel")}

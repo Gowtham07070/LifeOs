@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.lifeos.app
 
 import androidx.compose.foundation.layout.*
@@ -84,7 +86,7 @@ import kotlinx.coroutines.*
                     else TextButton(enabled=!busy,onClick={submit{repo.respond(x,"CANCELLED");reload()}}){Text("Cancel")}
                 }
             }else if(x.status=="ACCEPTED"){
-                Row{
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
                     TextButton(enabled=!busy,onClick={selected=x.id;tasks=emptyList();if(online)submit{tasks=repo.tasks(x)}}){Text("Open shared tasks")}
                     TextButton(enabled=!busy&&online,onClick={submit{repo.respond(x,"REVOKED");reload()}}){Text("Remove connection")}
                 }

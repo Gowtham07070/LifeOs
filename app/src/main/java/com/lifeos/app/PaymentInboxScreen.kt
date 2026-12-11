@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.lifeos.app
 import android.content.ComponentName
 import android.content.Intent
@@ -45,7 +47,7 @@ import kotlinx.coroutines.*
             OutlinedTextField(title,{title=it},label={Text("Merchant or description")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
             OutlinedTextField(category,{category=it},label={Text("Category")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
             AccountPicker("Account",accounts,account,true,!busy){account=it}
-            Row{Button(enabled=!busy && title.isNotBlank() && category.isNotBlank(),onClick={submit{repo.resolvePayment(r.id,title,category,account,true);selected=null}}){Text("Record privately")}
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){Button(enabled=!busy && title.isNotBlank() && category.isNotBlank(),onClick={submit{repo.resolvePayment(r.id,title,category,account,true);selected=null}}){Text("Record privately")}
                 TextButton(enabled=!busy,onClick={selected=null}){Text("Cancel")}}
         }
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)

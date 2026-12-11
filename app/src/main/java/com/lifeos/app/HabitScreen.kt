@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.lifeos.app
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -28,7 +30,7 @@ import java.time.LocalDate
             while(d.toString() in dates){streak++;d=d.minusDays(1)}
             Card(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){
                 Row{Checkbox(checked=done,onCheckedChange={submit{repo.check(h.id,today,it)}},enabled=!busy);Column(Modifier.padding(top=8.dp)){Text(h.title,style=MaterialTheme.typography.titleMedium);Text("$streak day streak")}}
-                Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){(6 downTo 0).forEach{offset->val date=today.minusDays(offset.toLong());FilterChip(selected=date.toString() in dates,enabled=!busy&&date>=LocalDate.parse(h.createdDate),onClick={submit{repo.check(h.id,date,date.toString() !in dates)}},label={Text(date.dayOfWeek.name.take(1))})}}
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(4.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){(6 downTo 0).forEach{offset->val date=today.minusDays(offset.toLong());FilterChip(selected=date.toString() in dates,enabled=!busy&&date>=LocalDate.parse(h.createdDate),onClick={submit{repo.check(h.id,date,date.toString() !in dates)}},label={Text(date.dayOfWeek.name.take(1))})}}
                 TextButton(enabled=!busy,onClick={archive=h}){Text("Archive")}
             }}
         }
