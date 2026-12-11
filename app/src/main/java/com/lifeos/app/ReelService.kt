@@ -1,108 +1,150 @@
 package com.lifeos.app
+
 import android.accessibilityservice.AccessibilityService
+import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.lifeos.core.ReelHeuristics
+import com.lifeos.core.ShortVideoQuota
 import com.lifeos.core.FocusSchedule
-import java.time.LocalTime
 import java.time.LocalDate
+import java.time.LocalTime
 
 internal object ReelLocal {
     const val PREFS="reel_limits"
     fun today()=LocalDate.now().toString()
-    fun count(p:android.content.SharedPreferences)=if(p.getString("date",null)==today())p.getInt("count",0) else 0
+    fun count(p:SharedPreferences,key:String)=ShortVideoQuota.count(p.getString(key+"_date",null),today(),p.getInt(key+"_count",0))
+    fun requested(p:SharedPreferences,key:String)=p.getInt(key+"_limit",100).coerceIn(1,10000)
+    fun limit(p:SharedPreferences,key:String)=ShortVideoQuota.limit(requested(p,key),if(p.getString(key+"_lock_date",null)==today())p.getInt(key+"_lock_limit",100) else null)
+    fun hit(p:SharedPreferences,key:String){val l=limit(p,key);if(count(p,key)>=l)p.edit().putString(key+"_lock_date",today()).putInt(key+"_lock_limit",l).apply()}
+    fun advance(p:SharedPreferences,key:String){val n=ShortVideoQuota.advance(count(p,key),limit(p,key));p.edit().putString(key+"_date",today()).putInt(key+"_count",n).apply();hit(p,key)}
+    fun saveLimit(p:SharedPreferences,key:String,n:Int){hit(p,key);p.edit().putInt(key+"_limit",n.coerceIn(1,10000)).apply();hit(p,key)}
 }
+
 class ReelService:AccessibilityService(){
-    private var overlay:View?=null
-    private var counter:TextView?=null
-    private var lastExit=-1L
-    private var lastElapsed=-1L
-    private var lastPackage=""
-    private var lastMarker=""
-    private var lastIndex=-1
-    private var snoozeUntil=0L
     private val prefs by lazy{getSharedPreferences(ReelLocal.PREFS,MODE_PRIVATE)}
     private val windows by lazy{getSystemService(WINDOW_SERVICE) as WindowManager}
+    private val handler=Handler(Looper.getMainLooper())
+    private var overlay:View?=null
+    private var counter:TextView?=null
+    private var overlayKey=""
+    private var overlayText=""
+    private var current=""
+    private var currentDay=""
+    private var lastElapsed=-1L
+    private var lastIndex=-1
+    private var lastMarker=""
+    private var lastScan=-1L
+    private val poll=object:Runnable{
+        override fun run(){inspect(false,-1,"");handler.postDelayed(this,800L)}
+    }
+    private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
+    override fun onServiceConnected(){super.onServiceConnected();handler.removeCallbacks(poll);handler.post(poll)}
+    private fun clearViewer(){current="";lastIndex=-1;lastMarker="";hideBlock();hideCounter()}
+    private fun scan(root:AccessibilityNodeInfo,pkg:String):Boolean {
+        val queue=java.util.ArrayDeque<AccessibilityNodeInfo>();queue.add(root)
+        var inspected=0
+        while(queue.isNotEmpty()&&inspected++<400){
+            val node=queue.removeFirst()
+            if(node.isVisibleToUser){
+                val id=node.viewIdResourceName
+                if(id!=null&&ShortVideoQuota.viewer(pkg,listOf(id)))return true
+                for(i in 0 until minOf(node.childCount,50))node.getChild(i)?.let{queue.add(it)}
+            }
+        }
+        return false
+    }
+    private fun scrollMarker(event:AccessibilityEvent,pkg:String):String {
+        var node=event.source
+        repeat(8){
+            val n=node?:return ""
+            val id=n.viewIdResourceName
+            if(id!=null&&ShortVideoQuota.viewer(pkg,listOf(id)))return id
+            node=n.parent
+        }
+        return ""
+    }
     override fun onAccessibilityEvent(event:AccessibilityEvent?){
         if(event==null)return
-        val pkg=event.packageName?.toString()?:return
-        if(pkg==packageName){hideCounter();return}
-        if(!prefs.getBoolean("enabled",false)){hide();hideCounter();return}
-        if(pkg !in ReelHeuristics.packages){hide();hideCounter();lastIndex=-1;lastMarker="";lastPackage="";return}
-        val clock=LocalTime.now()
-        val nowElapsed=SystemClock.elapsedRealtime()
-        val scheduled=prefs.getBoolean("schedule",false) &&
-            runCatching{FocusSchedule.active(clock.hour*60+clock.minute,prefs.getInt("start",540),prefs.getInt("end",1020))}.getOrDefault(false)
-        if(scheduled && (event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || event.eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED)){
-            hide();hideCounter()
-            if(lastExit<0 || nowElapsed-lastExit>=1500){
-                lastExit=nowElapsed
-                performGlobalAction(GLOBAL_ACTION_HOME)
-            }
-            return
-        }
-        if(event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED){
-            if(pkg!=lastPackage){hide();hideCounter();lastIndex=-1;lastMarker="";lastPackage=""}
-            return
-        }
-        if(event.eventType!=AccessibilityEvent.TYPE_VIEW_SCROLLED || pkg !in ReelHeuristics.packages)return
-        // Inspect only view resource IDs, never text or media.
-        val ids=mutableListOf<String>()
-        var node=event.source
-        repeat(6){
-            val current=node?:return@repeat
-            current.viewIdResourceName?.let{ids.add(it)}
-            node=current.parent
-        }
-        if(!ReelHeuristics.isSupportedMarker(pkg,ids))return
+        val pkg=event.packageName?.toString().orEmpty()
+        if(pkg==packageName)return
         val now=SystemClock.elapsedRealtime()
-        val marker=ids.firstOrNull().orEmpty()
-        val index=event.toIndex
-        if(index>=0 && pkg==lastPackage && marker==lastMarker && index==lastIndex)return
-        if(!ReelHeuristics.shouldCount(now,lastElapsed))return
-        lastElapsed=now;lastPackage=pkg;lastMarker=marker;lastIndex=index
-        val count=(ReelLocal.count(prefs)+1).coerceAtMost(1000000)
-        prefs.edit().putString("date",ReelLocal.today()).putInt("count",count).apply()
-        if(prefs.getBoolean("floating",false))showCounter(count) else hideCounter()
-        if(prefs.getBoolean("interrupt",false) && count>=prefs.getInt("limit",50) && now>=snoozeUntil){
-            if(prefs.getBoolean("hard_limit",false)){hide();hideCounter();performGlobalAction(GLOBAL_ACTION_HOME)} else show(count)
+        if(event.eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED&&pkg in ShortVideoQuota.packages){
+            val marker=scrollMarker(event,pkg)
+            if(marker.isNotEmpty()){inspect(true,event.toIndex,marker);return}
         }
+        if(event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||now-lastScan>=500L)inspect(false,-1,"")
     }
-    private fun show(count:Int){
-        if(overlay!=null)return
-        val layout=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(36,36,36,36);setBackgroundColor(Color.rgb(17,20,30))
-            addView(TextView(this@ReelService).apply{text="Time for a scrolling break";textSize=24f;setTextColor(Color.WHITE);gravity=Gravity.CENTER})
-            addView(TextView(this@ReelService).apply{text="$count estimated reel transitions today. You can leave or take a five-minute extension.";textSize=16f;setTextColor(Color.WHITE);gravity=Gravity.CENTER;setPadding(0,20,0,20)})
-            addView(Button(this@ReelService).apply{text="Go to home screen";setOnClickListener{hide();performGlobalAction(GLOBAL_ACTION_HOME)}})
-            addView(Button(this@ReelService).apply{text="Continue for 5 minutes";setOnClickListener{snoozeUntil=SystemClock.elapsedRealtime()+300000L;hide()}})
+    private fun inspect(scrolled:Boolean,index:Int,marker:String){
+        lastScan=SystemClock.elapsedRealtime()
+        if(!prefs.getBoolean("enabled",false)){clearViewer();return}
+        val root=rootInActiveWindow?:run{clearViewer();return}
+        val pkg=root.packageName?.toString().orEmpty()
+        val key=ShortVideoQuota.key(pkg)?:run{clearViewer();return}
+        if(!scan(root,pkg)){clearViewer();return}
+        val day=ReelLocal.today()
+        val now=SystemClock.elapsedRealtime()
+        val first=current!=key||currentDay!=day
+        if(first){current=key;currentDay=day;lastIndex=-1;lastMarker=""}
+        val clock=LocalTime.now()
+        val scheduled=prefs.getBoolean("schedule",false)&&runCatching{FocusSchedule.active(clock.hour*60+clock.minute,prefs.getInt("start",540),prefs.getInt("end",1020))}.getOrDefault(false)
+        if(!scheduled&&!ShortVideoQuota.blocked(ReelLocal.count(prefs,key),ReelLocal.limit(prefs,key))){
+            val duplicate=index>=0&&index==lastIndex&&marker==lastMarker
+            if(first||(scrolled&&!duplicate&&ReelHeuristics.shouldCount(now,lastElapsed))){
+                ReelLocal.advance(prefs,key);lastElapsed=now;lastIndex=index;lastMarker=marker
+            }
         }
-        val params=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.CENTER}
-        try{windows.addView(layout,params);overlay=layout}catch(_:Exception){overlay=null}
+        val n=ReelLocal.count(prefs,key);val limit=ReelLocal.limit(prefs,key)
+        if(scheduled||ShortVideoQuota.blocked(n,limit)){
+            hideCounter();showBlock(key,n,limit,scheduled)
+        }else{hideBlock();showCounter(n,limit)}
     }
-    private fun showCounter(count:Int){
-        val label="$count / "+prefs.getInt("limit",50)+" reels~"
+    private fun showCounter(n:Int,limit:Int){
+        val label="$n / $limit"
         counter?.let{it.text=label;return}
         val view=TextView(this).apply{
-            text=label;textSize=13f;setTextColor(Color.WHITE);setPadding(20,12,20,12)
-            background=android.graphics.drawable.GradientDrawable().apply{setColor(Color.rgb(49,39,77));cornerRadius=30f}
+            text=label;textSize=14f;setTextColor(Color.rgb(248,233,200));typeface=Typeface.DEFAULT_BOLD
+            gravity=Gravity.CENTER;setPadding(dp(16),dp(6),dp(16),dp(6))
+            background=GradientDrawable().apply{setColor(Color.argb(225,17,17,16));cornerRadius=dp(24).toFloat();setStroke(dp(1),Color.rgb(217,184,115))}
         }
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.END;x=16;y=100}
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL;y=dp(8)}
         try{windows.addView(view,params);counter=view}catch(_:Exception){counter=null}
     }
-    private fun hideCounter(){counter?.let{try{windows.removeView(it)}catch(_:Exception){}};counter=null}
-    private fun hide(){overlay?.let{try{windows.removeView(it)}catch(_:Exception){}};overlay=null}
-    override fun onInterrupt(){hide();hideCounter()}
-    override fun onUnbind(intent:android.content.Intent?):Boolean{hide();hideCounter();return super.onUnbind(intent)}
-    override fun onDestroy(){hide();hideCounter();super.onDestroy()}
+    private fun showBlock(key:String,n:Int,limit:Int,scheduled:Boolean){
+        val name=if(key=="ig")"Reels" else "Shorts"
+        val summary=if(scheduled)"Scheduled focus time" else "$name limit reached"
+        val display="$n / $limit"
+        val signature=key+summary+display
+        if(overlay!=null&&overlayKey==key&&overlayText==signature)return
+        hideBlock()
+        val layout=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER;setPadding(dp(24),dp(24),dp(24),dp(24));setBackgroundColor(Color.rgb(17,17,16))
+            addView(TextView(this@ReelService).apply{text=display;textSize=38f;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.rgb(217,184,115));gravity=Gravity.CENTER})
+            addView(TextView(this@ReelService).apply{text=summary;textSize=22f;setTextColor(Color.WHITE);gravity=Gravity.CENTER;setPadding(0,dp(12),0,dp(8))})
+            addView(TextView(this@ReelService).apply{text=if(scheduled)"Available when your focus window ends." else "Available again after midnight.";textSize=15f;setTextColor(Color.LTGRAY);gravity=Gravity.CENTER})
+            addView(Button(this@ReelService).apply{text="Return to browsing";setOnClickListener{hideBlock();performGlobalAction(GLOBAL_ACTION_BACK);handler.postDelayed({inspect(false,-1,"")},350L)}})
+        }
+        val params=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.OPAQUE).apply{gravity=Gravity.CENTER}
+        try{windows.addView(layout,params);overlay=layout;overlayKey=key;overlayText=signature}catch(_:Exception){overlay=null;performGlobalAction(GLOBAL_ACTION_BACK)}
+    }
+    private fun hideCounter(){counter?.let{runCatching{windows.removeView(it)}};counter=null}
+    private fun hideBlock(){overlay?.let{runCatching{windows.removeView(it)}};overlay=null;overlayKey="";overlayText=""}
+    override fun onInterrupt(){clearViewer()}
+    override fun onUnbind(intent:android.content.Intent?):Boolean{handler.removeCallbacksAndMessages(null);clearViewer();return super.onUnbind(intent)}
+    override fun onDestroy(){handler.removeCallbacksAndMessages(null);clearViewer();super.onDestroy()}
 }

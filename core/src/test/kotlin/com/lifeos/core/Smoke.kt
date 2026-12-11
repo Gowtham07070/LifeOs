@@ -54,6 +54,19 @@ fun main() {
     test("overspending retained") { check(PlanningMath.remainingBudget(10000,12000)==-2000L) }
     test("goal fraction capped") { check(PlanningMath.fraction(120,100)==1f) }
     test("supported reel marker only") { check(ReelHeuristics.isSupportedMarker("com.google.android.youtube",listOf("com.google.android.youtube:id/reel_recycler")));check(!ReelHeuristics.isSupportedMarker("com.google.android.youtube",listOf("com.google.android.youtube:id/comments")));check(!ReelHeuristics.isSupportedMarker("unknown",listOf("unknown:id/reel_recycler"))) }
+    test("independent short-video quota and midnight reset") {
+        check(ShortVideoQuota.key(ShortVideoQuota.INSTAGRAM)=="ig")
+        check(ShortVideoQuota.key(ShortVideoQuota.YOUTUBE)=="yt")
+        check(ShortVideoQuota.key("com.facebook.katana")==null)
+        check(ShortVideoQuota.advance(99,100)==100)
+        check(ShortVideoQuota.advance(100,100)==100)
+        check(ShortVideoQuota.blocked(100,100))
+        check(!ShortVideoQuota.blocked(42,100))
+        check(ShortVideoQuota.count("2026-12-10","2026-12-11",100)==0)
+        check(ShortVideoQuota.limit(200,100)==100)
+        check(ShortVideoQuota.limit(50,100)==50)
+        check(!ShortVideoQuota.viewer(ShortVideoQuota.YOUTUBE,listOf("com.google.android.youtube:id/comments")))
+    }
     test("reel event debounce") { check(ReelHeuristics.shouldCount(100,-1));check(!ReelHeuristics.shouldCount(1100,100));check(ReelHeuristics.shouldCount(1300,100)) }
     test("portable backup authenticated encryption") {
         val secret="sample-recovery-password".toCharArray()
