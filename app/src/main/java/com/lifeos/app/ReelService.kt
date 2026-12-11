@@ -37,7 +37,7 @@ internal object ReelLocal {
 
 class ReelService:AccessibilityService(){
     private val prefs by lazy{getSharedPreferences(ReelLocal.PREFS,MODE_PRIVATE)}
-    private val windows by lazy{getSystemService(WINDOW_SERVICE) as WindowManager}
+    private val overlayManager by lazy{getSystemService(WINDOW_SERVICE) as WindowManager}
     private val handler=Handler(Looper.getMainLooper())
     private var overlay:View?=null
     private var counter:TextView?=null
@@ -62,7 +62,7 @@ class ReelService:AccessibilityService(){
     private fun activeRoot():AccessibilityNodeInfo?{
         val initial=rootInActiveWindow?:return null
         if(initial.packageName?.toString()!=packageName)return initial
-        return windows.firstOrNull{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION&&it.isActive}?.root?:initial
+        return getWindows().firstOrNull{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION&&it.isActive}?.root?:initial
     }
     private fun activePager():Pager?{
         val root=activeRoot()?:return null
@@ -152,7 +152,7 @@ class ReelService:AccessibilityService(){
         }
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT).apply{gravity=Gravity.TOP or Gravity.CENTER_HORIZONTAL;y=dp(8)}
-        try{windows.addView(view,params);counter=view}catch(_:Exception){counter=null}
+        try{overlayManager.addView(view,params);counter=view}catch(_:Exception){counter=null}
     }
     private fun showBlock(key:String,n:Int,limit:Int,scheduled:Boolean){
         val name=if(key=="ig")"Reels" else "Shorts"
@@ -170,10 +170,10 @@ class ReelService:AccessibilityService(){
         }
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.OPAQUE).apply{gravity=Gravity.CENTER}
-        try{windows.addView(layout,params);overlay=layout;overlayKey=key;overlayText=signature}catch(_:Exception){overlay=null;performGlobalAction(GLOBAL_ACTION_BACK)}
+        try{overlayManager.addView(layout,params);overlay=layout;overlayKey=key;overlayText=signature}catch(_:Exception){overlay=null;performGlobalAction(GLOBAL_ACTION_BACK)}
     }
-    private fun hideCounter(){counter?.let{runCatching{windows.removeView(it)}};counter=null}
-    private fun hideBlock(){overlay?.let{runCatching{windows.removeView(it)}};overlay=null;overlayKey="";overlayText=""}
+    private fun hideCounter(){counter?.let{runCatching{overlayManager.removeView(it)}};counter=null}
+    private fun hideBlock(){overlay?.let{runCatching{overlayManager.removeView(it)}};overlay=null;overlayKey="";overlayText=""}
     override fun onInterrupt(){clearViewer()}
     override fun onUnbind(intent:android.content.Intent?):Boolean{handler.removeCallbacksAndMessages(null);clearViewer();return super.onUnbind(intent)}
     override fun onDestroy(){handler.removeCallbacksAndMessages(null);clearViewer();super.onDestroy()}
