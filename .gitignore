@@ -10,3 +10,7 @@ local.properties
 *.db
 *.db-wal
 *.db-shm
+
+node_modules/
+.firebase/
+firestore-debug.log

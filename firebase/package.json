@@ -1,0 +1,1 @@
+{"name":"lifeos-rules-tests","private":true,"type":"module","devDependencies":{"firebase":"11.6.1","@firebase/rules-unit-testing":"4.0.1","firebase-tools":"13.35.1"}}

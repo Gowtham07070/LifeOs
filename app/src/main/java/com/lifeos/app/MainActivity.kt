@@ -274,7 +274,7 @@ class MainActivity : ComponentActivity() {
     var showBills by remember { mutableStateOf(false) }
     var showInbox by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
-    var companyMode by remember { mutableStateOf(false) }
+    var taskSection by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }; var amount by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
     var kind by remember { mutableStateOf(EntryKind.EXPENSE) }
     var category by remember { mutableStateOf("Other") }
@@ -355,12 +355,14 @@ class MainActivity : ComponentActivity() {
             }
             if(tab==2) item {
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    FilterChip(selected=!companyMode,onClick={companyMode=false},label={Text("Personal tasks")})
-                    FilterChip(selected=companyMode,onClick={companyMode=true},label={Text("Company")})
+                    FilterChip(selected=taskSection==0,onClick={taskSection=0},label={Text("Personal")})
+                    FilterChip(selected=taskSection==1,onClick={taskSection=1},label={Text("Company")})
+                    FilterChip(selected=taskSection==2,onClick={taskSection=2},label={Text("Shared")})
                 }
             }
-            if(tab==2 && !companyMode) item { AdvancedTasksScreen(repo) }
-            if(tab==2 && companyMode) item { CompanyScreen(repo.company) }
+            if(tab==2 && taskSection==0) item { AdvancedTasksScreen(repo) }
+            if(tab==2 && taskSection==1) item { CompanyScreen(repo.company) }
+            if(tab==2 && taskSection==2) item { CloudFriendsScreen() }
             if(tab==3) item { FocusScreen(repo) }
             if(tab==1 && !showAccounts && !showPlanning && !showBills && !showInbox) items(expenses.filter{filter==null || it.kind==filter?.name},key={it.id}) { e ->
                 Card(Modifier.fillMaxWidth()){
