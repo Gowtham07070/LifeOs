@@ -17,6 +17,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -323,7 +325,7 @@ class MainActivity : FragmentActivity() {
             confirmButton={TextButton(enabled=!busy,onClick={perform { repo.removeEntry(row); if(editing?.id==row.id) resetEntry(); deleting=null }}){Text("Delete")}},
             dismissButton={TextButton(enabled=!busy,onClick={deleting=null}){Text("Cancel")}})
     }
-    Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); showAccounts=false; showPlanning=false; showBills=false; showInbox=false; showReports=false; error=""},icon={Text(listOf("⌂","₹","✓","◷","⚙")[i])},label={Text(label,maxLines=1,overflow=TextOverflow.Ellipsis)},alwaysShowLabel=false,enabled=!busy) } } }) { padding ->
+    Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); showAccounts=false; showPlanning=false; showBills=false; showInbox=false; showReports=false; error=""},icon={Text(listOf("⌂","₹","✓","◷","⚙")[i],modifier=Modifier.semantics{contentDescription="Open "+label})},label={Text(label,maxLines=1,overflow=TextOverflow.Ellipsis)},alwaysShowLabel=true,enabled=!busy) } } }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding).imePadding(),contentAlignment=Alignment.TopCenter){
         val sidePadding=if(maxWidth<360.dp)12.dp else if(maxWidth<600.dp)16.dp else 24.dp
         LazyColumn(Modifier.widthIn(max=760.dp).fillMaxWidth().fillMaxHeight().padding(horizontal=sidePadding),verticalArrangement=Arrangement.spacedBy(12.dp)) {

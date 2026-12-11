@@ -19,10 +19,12 @@ class NavigationSmokeTest {
         context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         assertTrue("LifeOS should open",device.wait(Until.hasObject(By.text("LifeOS")),20000))
         for(tab in listOf("Finance","Tasks","Focus","Settings")){
-            val button=device.wait(Until.findObject(By.text(tab)),10000)
+            val button=device.wait(Until.findObject(By.descContains("Open "+tab)),10000) ?: device.wait(Until.findObject(By.text(tab)),10000)
             assertNotNull("Missing navigation: "+tab,button)
             button.click()
             device.waitForIdle()
+            val bounds=button.visibleBounds
+            assertTrue("Navigation item must fit screen",bounds.left>=0&&bounds.right<=device.displayWidth)
             val expected=when(tab){"Finance"->"Ledger";"Tasks"->"Personal";"Focus"->"Focus timer";else->"Appearance"}
             assertTrue("Missing section: "+expected,device.wait(Until.hasObject(By.text(expected)),10000))
         }
