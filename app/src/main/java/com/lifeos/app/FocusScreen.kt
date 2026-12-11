@@ -73,6 +73,7 @@ private fun usageReport(context:Context):UsageReport {
             StudioChip(selected=section==0,onClick={section=0},label={Text("Focus timer")})
             StudioChip(selected=section==1,onClick={section=1;refreshUsage()},label={Text("Screen time")})
             StudioChip(selected=section==2,onClick={section=2},label={Text("App limits")})
+            StudioChip(selected=section==3,onClick={section=3},label={Text("Video viewer")})
         }
         if(section==0){
             val remaining=active?.let{((it.endsAt-now).coerceAtLeast(0)+999)/1000}?:minutes*60L
@@ -112,6 +113,7 @@ private fun usageReport(context:Context):UsageReport {
             }}
         }
         if(section==2)UsageGoalsScreen()
+        if(section==3)ControlledViewerScreen()
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
     }
 }
