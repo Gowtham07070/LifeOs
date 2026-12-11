@@ -76,6 +76,24 @@ fun main() {
         check(ShortVideoQuota.limit(50,100)==50)
         check(!ShortVideoQuota.viewer(ShortVideoQuota.YOUTUBE,listOf("com.google.android.youtube:id/comments")))
     }
+    test("short pager groups actual index-free YouTube scroll events") {
+        val tracker=PagerSwipeTracker()
+        listOf(428,395,573,690).forEachIndexed{i,dy->tracker.add(100L+i*110,dy,0,-1,-1,2086)}
+        check(tracker.finish())
+        check(!tracker.finish())
+        listOf(408,402,339,937).forEachIndexed{i,dy->tracker.add(2000L+i*110,dy,0,-1,-1,2086)}
+        check(tracker.finish())
+        tracker.add(4000L,500,0,-1,-1,2086)
+        tracker.add(4100L,-500,0,-1,-1,2086)
+        check(!tracker.finish())
+        tracker.add(5000L,0,1800,-1,-1,2086)
+        check(!tracker.finish())
+        tracker.add(6000L,600,0,-1,-1,2086)
+        tracker.add(6000L,600,0,-1,-1,2086)
+        check(!tracker.finish())
+        tracker.add(7000L,-1100,0,-1,-1,2086)
+        check(tracker.finish())
+    }
     test("reel event debounce") { check(ReelHeuristics.shouldCount(100,-1));check(!ReelHeuristics.shouldCount(1100,100));check(ReelHeuristics.shouldCount(1300,100)) }
     test("Shorts settled pager counts both directions once") {
         val t=ShortsScrollTracker();t.seed(0)

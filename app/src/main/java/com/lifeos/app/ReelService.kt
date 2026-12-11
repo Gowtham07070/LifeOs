@@ -20,7 +20,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.lifeos.core.ReelHeuristics
 import com.lifeos.core.ShortVideoQuota
-import com.lifeos.core.ShortsScrollTracker
+import com.lifeos.core.PagerSwipeTracker
 import com.lifeos.core.FocusSchedule
 import java.time.LocalDate
 import java.time.LocalTime
@@ -50,42 +50,58 @@ class ReelService:AccessibilityService(){
     private var lastIndex=-1
     private var lastMarker=""
     private var lastScan=-1L
-    private val shortsTracker=ShortsScrollTracker()
+    private val shortsTracker=PagerSwipeTracker()
     private var shortsLastVisible=-1L
-    private data class PagerScroll(val from:Int,val to:Int,val dx:Int,val dy:Int,val height:Int)
+    private data class PagerScroll(val time:Long,val from:Int,val to:Int,val dx:Int,val dy:Int,val height:Int)
     private fun youtubePager(node:AccessibilityNodeInfo):Boolean{
         val id=node.viewIdResourceName.orEmpty()
         val name=id.substringAfter(":id/","")
-        return node.isScrollable && id.startsWith(ShortVideoQuota.YOUTUBE+":id/") &&
+        // Actual YouTube Shorts reel_recycler may expose isScrollable=false.
+        // Its exact ID and full-height bounds are more reliable than that flag.
+        return id.startsWith(ShortVideoQuota.YOUTUBE+":id/") &&
             name in setOf("reel_recycler","reel_pager","reel_view_pager","shorts_pager","shorts_recycler","shorts_view_pager")
     }
+    private fun pagerClass(value:CharSequence?)=value?.toString()?.let{it.contains("RecyclerView")||it.contains("ViewPager")}==true
     private fun youtubeScroll(event:AccessibilityEvent):PagerScroll?{
-        val source=event.source?:return null
-        if(!youtubePager(source))return null
-        val bounds=Rect();source.getBoundsInScreen(bounds)
-        if(bounds.height()<resources.displayMetrics.heightPixels/2)return null
-        return PagerScroll(event.fromIndex,event.toIndex,event.scrollDeltaX,event.scrollDeltaY,bounds.height())
-    }
-    private fun seedYoutubeIndex(root:AccessibilityNodeInfo){
+        // Ignore the duplicate ViewGroup/FrameLayout scroll notifications emitted for the same swipe.
+        if(!pagerClass(event.className))return null
+        val source=event.source
+        if(source!=null&&youtubePager(source)){
+            val bounds=Rect();source.getBoundsInScreen(bounds)
+            if(bounds.height()>=resources.displayMetrics.heightPixels/2)
+                return PagerScroll(event.eventTime,event.fromIndex,event.toIndex,event.scrollDeltaX,event.scrollDeltaY,bounds.height())
+        }
+        // Missing source IDs occur on some accessibility events. Accept only when
+        // the active YouTube tree contains one large list and it is the Shorts pager.
+        if(!source?.viewIdResourceName.isNullOrBlank())return null
+        val root=rootInActiveWindow?:return null
+        if(root.packageName?.toString()!=ShortVideoQuota.YOUTUBE)return null
         val queue=java.util.ArrayDeque<AccessibilityNodeInfo>();queue.add(root)
-        var inspected=0
+        var inspected=0;var largeLists=0;var height=0
         while(queue.isNotEmpty()&&inspected++<400){
             val node=queue.removeFirst()
             if(!node.isVisibleToUser)continue
-            if(youtubePager(node)){
-                val bounds=Rect();node.getBoundsInScreen(bounds)
-                val center=bounds.centerY()
-                for(i in 0 until minOf(node.childCount,50)){
-                    val child=node.getChild(i)?:continue
-                    val childBounds=Rect();child.getBoundsInScreen(childBounds)
-                    if(child.isVisibleToUser&&center>=childBounds.top&&center<childBounds.bottom){
-                        child.collectionItemInfo?.rowIndex?.let{shortsTracker.seed(it)}
-                        break
-                    }
-                }
-                return
+            val bounds=Rect();node.getBoundsInScreen(bounds)
+            if(pagerClass(node.className)&&bounds.height()>=resources.displayMetrics.heightPixels/2){
+                largeLists++
+                if(youtubePager(node))height=bounds.height()
             }
             for(i in 0 until minOf(node.childCount,50))node.getChild(i)?.let{queue.add(it)}
+        }
+        if(height<=0||largeLists!=1)return null
+        return PagerScroll(event.eventTime,event.fromIndex,event.toIndex,event.scrollDeltaX,event.scrollDeltaY,height)
+    }
+    private val settleShorts=Runnable{
+        if(shortsTracker.finish()&&current=="yt"){
+            inspect(false,-1,"")
+            if(current=="yt"){
+                val clock=LocalTime.now()
+                val scheduled=prefs.getBoolean("schedule",false)&&runCatching{FocusSchedule.active(clock.hour*60+clock.minute,prefs.getInt("start",540),prefs.getInt("end",1020))}.getOrDefault(false)
+                if(!scheduled&&!ShortVideoQuota.blocked(ReelLocal.count(prefs,"yt"),ReelLocal.limit(prefs,"yt"))){
+                    ReelLocal.advance(prefs,"yt")
+                    inspect(false,-1,"")
+                }
+            }
         }
     }
     private val poll=object:Runnable{
@@ -93,7 +109,7 @@ class ReelService:AccessibilityService(){
     }
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     override fun onServiceConnected(){super.onServiceConnected();handler.removeCallbacks(poll);handler.post(poll)}
-    private fun clearViewer(){current="";lastIndex=-1;lastMarker="";hideBlock();hideCounter()}
+    private fun clearViewer(){current="";lastIndex=-1;lastMarker="";handler.removeCallbacks(settleShorts);shortsTracker.reset();hideBlock();hideCounter()}
     private fun scan(root:AccessibilityNodeInfo,pkg:String):Boolean {
         val queue=java.util.ArrayDeque<AccessibilityNodeInfo>();queue.add(root)
         var inspected=0
@@ -135,7 +151,8 @@ class ReelService:AccessibilityService(){
     private fun inspect(scrolled:Boolean,index:Int,marker:String,pager:PagerScroll?=null){
         lastScan=SystemClock.elapsedRealtime()
         if(!prefs.getBoolean("enabled",false)){shortsTracker.reset();shortsLastVisible=-1L;clearViewer();return}
-        val root=rootInActiveWindow?:run{clearViewer();return}
+        val initial=rootInActiveWindow?:run{clearViewer();return}
+        val root=if(initial.packageName?.toString()==packageName&&current.isNotEmpty())windows.firstOrNull{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION&&it.isActive}?.root?:initial else initial
         val pkg=root.packageName?.toString().orEmpty()
         if(pkg!=ShortVideoQuota.YOUTUBE){shortsTracker.reset();shortsLastVisible=-1L}
         val key=ShortVideoQuota.key(pkg)?:run{clearViewer();return}
@@ -149,14 +166,19 @@ class ReelService:AccessibilityService(){
         if(first){if(currentDay!=day)shortsTracker.reset();current=key;currentDay=day;lastIndex=-1;lastMarker=""}
         if(key=="yt"){
             shortsLastVisible=now
-            if(pager==null)seedYoutubeIndex(root)
+
         }
         val clock=LocalTime.now()
         val scheduled=prefs.getBoolean("schedule",false)&&runCatching{FocusSchedule.active(clock.hour*60+clock.minute,prefs.getInt("start",540),prefs.getInt("end",1020))}.getOrDefault(false)
         if(!scheduled&&!ShortVideoQuota.blocked(ReelLocal.count(prefs,key),ReelLocal.limit(prefs,key))){
             val duplicate=index>=0&&index==lastIndex&&marker==lastMarker
             val countTransition=if(key=="yt"){
-                pager?.let{shortsTracker.accept(now,it.from,it.to,it.dx,it.dy,it.height)}?:false
+                pager?.let{
+                    shortsTracker.add(it.time,it.dy,it.dx,it.from,it.to,it.height)
+                    handler.removeCallbacks(settleShorts)
+                    handler.postDelayed(settleShorts,330L)
+                }
+                false
             }else first||(scrolled&&!duplicate&&ReelHeuristics.shouldCount(now,lastElapsed))
             if(countTransition){
                 ReelLocal.advance(prefs,key);lastElapsed=now;lastIndex=index;lastMarker=marker
