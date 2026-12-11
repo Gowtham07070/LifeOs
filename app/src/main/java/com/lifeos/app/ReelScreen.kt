@@ -16,7 +16,9 @@ import com.lifeos.core.FocusSchedule
 @Composable internal fun ReelScreen(){
     val context=LocalContext.current
     val prefs=remember{context.getSharedPreferences(ReelLocal.PREFS,Context.MODE_PRIVATE)}
-    var enabled by remember{mutableStateOf(prefs.getBoolean("enabled",false))}
+    var access by remember{mutableStateOf(LifePermissions.reels(context))}
+    var enabled by remember{mutableStateOf(LifePermissions.reels(context)&&prefs.getBoolean("enabled",false))}
+    var stopConsent by remember{mutableStateOf(false)}
     var consent by remember{mutableStateOf(false)}
     var tick by remember{mutableIntStateOf(0)}
     var ig by remember{mutableStateOf(ReelLocal.requested(prefs,"ig").toString())}
@@ -25,11 +27,21 @@ import com.lifeos.core.FocusSchedule
     var schedule by remember{mutableStateOf(prefs.getBoolean("schedule",false))}
     var start by remember{mutableStateOf("%02d:%02d".format(prefs.getInt("start",540)/60,prefs.getInt("start",540)%60))}
     var end by remember{mutableStateOf("%02d:%02d".format(prefs.getInt("end",1020)/60,prefs.getInt("end",1020)%60))}
-    LaunchedEffect(Unit){while(true){tick++;delay(800)}}
+    LaunchedEffect(Unit){while(true){tick++;access=LifePermissions.reels(context);enabled=access&&prefs.getBoolean("enabled",false);delay(800)}}
+    fun openAccess(){try{context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}catch(_:Exception){error="Open Android Accessibility settings and select LifeOS."}}
+    fun disableGuard(){
+        prefs.edit().putBoolean("enabled",false).putBoolean("payment_compatible",true).apply()
+        enabled=false
+        if(access&&!ReelService.disableByOwner())openAccess()
+    }
+    if(stopConsent)AlertDialog(onDismissRequest={stopConsent=false},title={Text("Turn off short-video accessibility?")},
+        text={Text("This turns off the actual Android accessibility service, not just the counter. Reels and Shorts counting and blocking will stop. Your saved counts and limits are retained. Payment notification detection and the rest of LifeOS remain available. Android will require your consent to enable accessibility again.")},
+        confirmButton={TextButton(onClick={stopConsent=false;disableGuard()}){Text("Turn off accessibility")}},
+        dismissButton={TextButton(onClick={stopConsent=false}){Text("Cancel")}})
     val snapshot=remember(tick){listOf("ig","yt").map{key->Triple(key,ReelLocal.count(prefs,key),ReelLocal.limit(prefs,key))}}
     if(consent)AlertDialog(onDismissRequest={consent=false},title={Text("Enable short-video guard?")},
-        text={Text("LifeOS uses Android Accessibility to inspect supported viewer resource identifiers and detect transitions. It never reads or stores messages, media or passwords. An estimated count appears only over detected Reels and Shorts. At the limit the viewer is covered. Normal browsing is not intentionally blocked. App updates can affect detection. You can revoke Android access at any time.")},
-        confirmButton={TextButton(onClick={enabled=true;prefs.edit().putBoolean("enabled",true).apply();consent=false}){Text("Enable")}},
+        text={Text("LifeOS uses Android Accessibility to inspect supported viewer resource identifiers and detect transitions. It never reads or stores messages, media or passwords. An estimated count appears only over detected Reels and Shorts. At the limit the viewer is covered. Normal browsing is not intentionally blocked. App updates can affect detection. Payment apps may restrict transactions while this accessibility service is enabled. You can revoke Android access at any time.")},
+        confirmButton={TextButton(onClick={prefs.edit().putBoolean("enabled",true).putBoolean("payment_compatible",false).apply();consent=false;if(!access)openAccess() else enabled=true}){Text("Enable")}},
         dismissButton={TextButton(onClick={consent=false}){Text("Cancel")}})
     Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
         StudioHero{Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
@@ -43,13 +55,18 @@ import com.lifeos.core.FocusSchedule
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){StudioIcon(R.drawable.studio_reels);Text(if(key=="ig")"Instagram Reels" else "YouTube Shorts",style=MaterialTheme.typography.titleMedium)}
                     Text("$count / $limit",style=MaterialTheme.typography.headlineMedium,color=if(count>=limit)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                     LinearProgressIndicator(progress={(count.toFloat()/limit).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
-                    Text(if(count>=limit)"Blocked until midnight" else (limit-count).toString()+" remaining today",style=MaterialTheme.typography.bodySmall)
+                    Text(if(!enabled)"Guard off · saved count" else if(count>=limit)"Blocked until midnight" else (limit-count).toString()+" remaining today",style=MaterialTheme.typography.bodySmall)
                 }
             }
         }
-        Row{Column(Modifier.weight(1f)){Text("Enable guard");Text("Counter and daily blocking",style=MaterialTheme.typography.bodySmall)}
-            Switch(checked=enabled,onCheckedChange={if(it)consent=true else{enabled=false;prefs.edit().putBoolean("enabled",false).apply()}})}
-        StudioSecondary(onClick={context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))}){Text("Manage Android accessibility access")}
+        StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Enable guard");Text(if(access)"Android accessibility is on" else "Android accessibility is off",style=MaterialTheme.typography.bodySmall)};Switch(checked=enabled,onCheckedChange={if(it)consent=true else stopConsent=true})}
+            Text("Payment compatibility",style=MaterialTheme.typography.titleMedium)
+            Text("If a UPI app blocks payments because of accessibility, turn off LifeOS accessibility. Payment detection uses separate notification access and can remain enabled. Do not override payment security warnings.",style=MaterialTheme.typography.bodySmall)
+            if(access)StudioSecondary(onClick={stopConsent=true},modifier=Modifier.fillMaxWidth()){Text("Turn off accessibility")}
+            else Text("Short-video guard is inactive. Re-enable it only when you choose.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            StudioSecondary(onClick={openAccess()},modifier=Modifier.fillMaxWidth()){Text("Manage Android accessibility access")}
+        }}
         Text("Set daily limits",style=MaterialTheme.typography.titleLarge)
         OutlinedTextField(ig,{ig=it.filter(Char::isDigit).take(5)},label={Text("Instagram Reels limit")},singleLine=true,modifier=Modifier.fillMaxWidth())
         OutlinedTextField(yt,{yt=it.filter(Char::isDigit).take(5)},label={Text("YouTube Shorts limit")},singleLine=true,modifier=Modifier.fillMaxWidth())

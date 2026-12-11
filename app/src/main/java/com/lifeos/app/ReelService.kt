@@ -37,6 +37,17 @@ internal object ReelLocal {
 }
 
 class ReelService:AccessibilityService(){
+    companion object {
+        private var connected:java.lang.ref.WeakReference<ReelService>?=null
+        // Explicit owner-initiated shutdown, never triggered by a payment app.
+        internal fun disableByOwner():Boolean {
+            val service=connected?.get()?:return false
+            service.handler.removeCallbacksAndMessages(null)
+            service.clearViewer()
+            service.disableSelf()
+            return true
+        }
+    }
     private val prefs by lazy{getSharedPreferences(ReelLocal.PREFS,MODE_PRIVATE)}
     private val overlayManager by lazy{getSystemService(WINDOW_SERVICE) as WindowManager}
     private val handler=Handler(Looper.getMainLooper())
@@ -113,7 +124,7 @@ class ReelService:AccessibilityService(){
     private val poll=object:Runnable{
         override fun run(){inspect();handler.postDelayed(this,800L)}
     }
-    override fun onServiceConnected(){super.onServiceConnected();handler.removeCallbacks(poll);handler.post(poll)}
+    override fun onServiceConnected(){super.onServiceConnected();connected=java.lang.ref.WeakReference(this);handler.removeCallbacks(poll);handler.post(poll)}
     private fun clearViewer(){
         current="";handler.removeCallbacks(settle);tracker.reset();youtubeTracker.reset();hideBlock();hideCounter()
     }
@@ -138,6 +149,10 @@ class ReelService:AccessibilityService(){
         if(event==null)return
         val pkg=event.packageName?.toString().orEmpty()
         if(pkg==packageName)return
+        if(pkg !in ShortVideoQuota.packages){
+            if(event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||event.eventType==AccessibilityEvent.TYPE_WINDOWS_CHANGED)clearViewer()
+            return
+        }
         if(event.eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED&&pkg==ShortVideoQuota.YOUTUBE){
             val klass=event.className?.toString().orEmpty()
             val recycler=klass.contains("RecyclerView")||klass.contains("ViewPager")
@@ -213,6 +228,6 @@ class ReelService:AccessibilityService(){
     private fun hideCounter(){counter?.let{runCatching{overlayManager.removeView(it)}};counter=null}
     private fun hideBlock(){overlay?.let{runCatching{overlayManager.removeView(it)}};overlay=null;overlayKey="";overlayText=""}
     override fun onInterrupt(){clearViewer()}
-    override fun onUnbind(intent:android.content.Intent?):Boolean{handler.removeCallbacksAndMessages(null);clearViewer();return super.onUnbind(intent)}
-    override fun onDestroy(){handler.removeCallbacksAndMessages(null);clearViewer();super.onDestroy()}
+    override fun onUnbind(intent:android.content.Intent?):Boolean{if(connected?.get()===this)connected=null;handler.removeCallbacksAndMessages(null);clearViewer();return super.onUnbind(intent)}
+    override fun onDestroy(){if(connected?.get()===this)connected=null;handler.removeCallbacksAndMessages(null);clearViewer();super.onDestroy()}
 }
