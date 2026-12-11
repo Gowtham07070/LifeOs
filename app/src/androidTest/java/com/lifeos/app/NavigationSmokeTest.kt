@@ -53,7 +53,12 @@ class NavigationSmokeTest {
             val button=device.wait(Until.findObject(By.text("Continue to LifeOS")),10000)
             assertNotNull("Continue must be visible",button)
             val ready=LifePermissions.payment(context)&&context.getSharedPreferences("payment_detection",android.content.Context.MODE_PRIVATE).getBoolean("enabled",false)&&LifePermissions.reels(context)&&context.getSharedPreferences(ReelLocal.PREFS,android.content.Context.MODE_PRIVATE).getBoolean("enabled",false)&&LifePermissions.usage(context)&&LifePermissions.notifications(context)
-            if(!ready)assertFalse("Continue disabled until all required access is enabled",button.isEnabled)
+            if(!ready){
+                button.click()
+                device.waitForIdle()
+                assertTrue("Incomplete setup must remain on screen",device.hasObject(By.text("Set up LifeOS")))
+                assertFalse("Main dashboard must remain locked",device.hasObject(By.descContains("Open Home")))
+            }
             assertFalse("No skip option",device.hasObject(By.text("Set up later")))
         }finally{prefs.edit().putBoolean("v27_completed",previous).commit()}
     }

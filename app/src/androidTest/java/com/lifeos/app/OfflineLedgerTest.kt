@@ -188,6 +188,24 @@ class OfflineLedgerTest {
         assertEquals(25000L,repo.expenses.first().single().amountPaise)
     }
 
+    @Test fun referenceFreeAlertRequiresIndependentMatch() = runBlocking {
+        val store=open().also{db=it}
+        val repo=LifeRepository(store)
+        val alert=com.lifeos.core.PaymentCandidate(100,com.lifeos.core.PaymentDirection.DEBIT,null,true)
+        repo.capturePayment("test-no-ref","Google Pay",alert,1)
+        repo.capturePayment("test-no-ref","Google Pay",alert,1)
+        assertEquals(1,repo.detectedPayments.first().size)
+        assertTrue(repo.expenses.first().isEmpty())
+        val evidence=com.lifeos.core.StatementEvidence("123456789012",100,com.lifeos.core.PaymentDirection.DEBIT)
+        assertTrue(runCatching{repo.resolvePayment("test-no-ref","Test","Other",null,true,evidence)}.isFailure)
+        assertTrue(runCatching{repo.resolvePayment("test-no-ref","Test","Other",null,true,evidence,"999999999999")}.isFailure)
+        repo.resolvePayment("test-no-ref","Test","Other",null,true,evidence,"123456789012")
+        assertEquals("123456789012",repo.detectedPayments.first().single().reference)
+        assertEquals(100L,repo.expenses.first().single().amountPaise)
+        repo.capturePayment("later-reference","Google Pay",alert.copy(reference="123456789012"),2)
+        assertEquals(1,repo.detectedPayments.first().size)
+    }
+
     @Test fun savingsAndBudgetsPersist() = runBlocking {
         var store=open().also{db=it}
         var repo=LifeRepository(store)
