@@ -55,5 +55,15 @@ fun main() {
     test("goal fraction capped") { check(PlanningMath.fraction(120,100)==1f) }
     test("supported reel marker only") { check(ReelHeuristics.isSupportedMarker("com.google.android.youtube",listOf("com.google.android.youtube:id/reel_recycler")));check(!ReelHeuristics.isSupportedMarker("com.google.android.youtube",listOf("com.google.android.youtube:id/comments")));check(!ReelHeuristics.isSupportedMarker("unknown",listOf("unknown:id/reel_recycler"))) }
     test("reel event debounce") { check(ReelHeuristics.shouldCount(100,-1));check(!ReelHeuristics.shouldCount(1100,100));check(ReelHeuristics.shouldCount(1300,100)) }
+    test("portable backup authenticated encryption") {
+        val secret="sample-recovery-password".toCharArray()
+        val source="sample private record".toByteArray()
+        val encrypted=BackupCipher.encrypt(source,secret)
+        check(BackupCipher.decrypt(encrypted,secret).contentEquals(source))
+        rejects{BackupCipher.decrypt(encrypted,"wrong-recovery-password".toCharArray())}
+        encrypted[encrypted.lastIndex]=(encrypted.last().toInt() xor 1).toByte()
+        rejects{BackupCipher.decrypt(encrypted,secret)}
+        secret.fill(' ')
+    }
     println("$passed tests passed")
 }

@@ -31,6 +31,27 @@ class OfflineLedgerTest {
             .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8).build()
     }
 
+    @Test fun encryptedBackupRestoresOnlyEmptyVault()=runBlocking{
+        val repo=LifeRepository(open().also{db=it})
+        repo.saveEntry(null,"Lunch","250",EntryKind.EXPENSE,"Food")
+        repo.addTask("Read")
+        val password="sample-test-recovery-phrase".toCharArray()
+        val encrypted=repo.backup.export(password)
+        assertFalse(String(encrypted,Charsets.UTF_8).contains("Lunch"))
+        assertTrue(runCatching{repo.backup.restore(encrypted,password)}.isFailure)
+        val secondName="restore-"+UUID.randomUUID()+".db"
+        val second=Room.databaseBuilder(context,LifeDatabase::class.java,secondName).openHelperFactory(SupportOpenHelperFactory(key.copyOf())).build()
+        try{
+            val target=LifeRepository(second)
+            assertTrue(runCatching{target.backup.restore(encrypted,"wrong-test-recovery-password".toCharArray())}.isFailure)
+            assertTrue(target.expenses.first().isEmpty())
+            target.backup.restore(encrypted,password)
+            assertEquals(25000L,target.expenses.first().single().amountPaise)
+            assertEquals("Read",target.tasks.first().single().title)
+            assertEquals(2,target.pending.first())
+        }finally{second.close();context.deleteDatabase(secondName);password.fill(' ');encrypted.fill(0)}
+    }
+
     @Test fun companyExpenseSeparateAndRepaymentCapped()=runBlocking{
         val repo=LifeRepository(open().also{db=it})
         val company=repo.company
