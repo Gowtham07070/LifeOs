@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.lifeos.core.ShortVideoQuota
 import com.lifeos.core.PagerSwipeTracker
+import com.lifeos.core.YouTubeSwipeTracker
 import com.lifeos.core.FocusSchedule
 import java.time.LocalDate
 import java.time.LocalTime
@@ -47,7 +48,10 @@ class ReelService:AccessibilityService(){
     private var currentDay=""
     private var lastScan=-1L
     private val tracker=PagerSwipeTracker()
-    private data class Pager(val pkg:String,val height:Int,val uniqueLargeList:Boolean)
+    private val youtubeTracker=YouTubeSwipeTracker()
+    private val debug by lazy{(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0}
+    private fun diagnostic(message:String){if(debug)android.util.Log.d("LifeOSShorts",message)}
+    private data class Pager(val pkg:String,val height:Int,val uniqueLargeList:Boolean,val exactPager:Boolean=true)
     private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     private fun pagerClass(value:CharSequence?)=value?.toString()?.let{it.contains("RecyclerView")||it.contains("ViewPager")}==true
     private fun isPager(pkg:String,id:String?):Boolean{
@@ -69,20 +73,27 @@ class ReelService:AccessibilityService(){
         val pkg=root.packageName?.toString()?:return null
         if(pkg !in ShortVideoQuota.packages)return null
         val q=java.util.ArrayDeque<AccessibilityNodeInfo>();q.add(root)
-        var inspected=0;var height=0;var lists=0
+        var inspected=0;var height=0;var lists=0;var ytViewerHeight=0
         val minHeight=resources.displayMetrics.heightPixels/2
         while(q.isNotEmpty()&&inspected++<500){
             val node=q.removeFirst()
             if(!node.isVisibleToUser)continue
             val bounds=Rect();node.getBoundsInScreen(bounds)
+            if(pkg==ShortVideoQuota.YOUTUBE&&bounds.height()>=minHeight){
+                val name=node.viewIdResourceName?.substringAfter(":id/").orEmpty()
+                if(name in setOf("reel_watch_fragment_root","reel_watch_player","reel_player_page_container"))ytViewerHeight=maxOf(ytViewerHeight,bounds.height())
+            }
             if(bounds.height()>=minHeight&&pagerClass(node.className)){
                 lists++
                 if(isPager(pkg,node.viewIdResourceName))height=maxOf(height,bounds.height())
             }
             for(i in 0 until minOf(node.childCount,50))node.getChild(i)?.let{q.add(it)}
         }
-        if(height==0)return null
-        return Pager(pkg,height,lists==1)
+        if(height>0)return Pager(pkg,height,lists==1)
+        // Some YouTube builds omit the recycler from the accessibility-service tree.
+        // A full-screen reel-specific root is still positive viewer evidence.
+        if(pkg==ShortVideoQuota.YOUTUBE&&ytViewerHeight>0)return Pager(pkg,ytViewerHeight,lists<=1,false)
+        return null
     }
     private fun scheduled():Boolean{
         val clock=LocalTime.now()
@@ -90,7 +101,8 @@ class ReelService:AccessibilityService(){
     }
     private val settle=Runnable{
         val key=current
-        val moved=tracker.finish()
+        val moved=if(key=="yt")youtubeTracker.finish() else tracker.finish()
+        if(key=="yt")diagnostic("settled moved="+moved)
         if(moved&&key.isNotEmpty()&&inspect()&&current==key&&!scheduled()){
             if(!ShortVideoQuota.blocked(ReelLocal.count(prefs,key),ReelLocal.limit(prefs,key))){
                 ReelLocal.advance(prefs,key)
@@ -103,7 +115,7 @@ class ReelService:AccessibilityService(){
     }
     override fun onServiceConnected(){super.onServiceConnected();handler.removeCallbacks(poll);handler.post(poll)}
     private fun clearViewer(){
-        current="";handler.removeCallbacks(settle);tracker.reset();hideBlock();hideCounter()
+        current="";handler.removeCallbacks(settle);tracker.reset();youtubeTracker.reset();hideBlock();hideCounter()
     }
     private fun inspect(pager:Pager?=activePager()):Boolean{
         lastScan=SystemClock.elapsedRealtime()
@@ -111,7 +123,7 @@ class ReelService:AccessibilityService(){
         val key=ShortVideoQuota.key(pager.pkg)?:run{clearViewer();return false}
         val day=ReelLocal.today()
         if(current!=key||currentDay!=day){
-            current=key;currentDay=day;handler.removeCallbacks(settle);tracker.reset()
+            current=key;currentDay=day;handler.removeCallbacks(settle);tracker.reset();youtubeTracker.reset()
         }
         render(key)
         return true
@@ -126,6 +138,32 @@ class ReelService:AccessibilityService(){
         if(event==null)return
         val pkg=event.packageName?.toString().orEmpty()
         if(pkg==packageName)return
+        if(event.eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED&&pkg==ShortVideoQuota.YOUTUBE){
+            val klass=event.className?.toString().orEmpty()
+            val recycler=klass.contains("RecyclerView")||klass.contains("ViewPager")
+            val enclosing=klass=="android.view.ViewGroup"||klass=="android.widget.FrameLayout"
+            if(!recycler&&!enclosing)return
+            val pager=activePager()
+            val source=event.source
+            val id=source?.viewIdResourceName
+            val rect=Rect()
+            source?.getBoundsInScreen(rect)
+            val sourceName=id?.substringAfter(":id/").orEmpty()
+            val isExact=isPager(pkg,id)
+            val ownViewer=sourceName in setOf("reel_watch_fragment_root","reel_watch_player","reel_player_page_container","reel_player_page_content","reel_player_overlay_root","reel_watch_refresher")
+            val noId=id.isNullOrBlank()
+            // Require positive Shorts viewer evidence and a pager-family scroll, not a feed/comments list.
+            val relevant=if(recycler)isExact||(noId&&pager?.uniqueLargeList==true&&(rect.height()>=resources.displayMetrics.heightPixels/2||source==null))
+                else ownViewer||isExact
+            diagnostic("scroll recycler="+recycler+" exact="+isExact+" enclosing="+ownViewer+" missingId="+noId+" viewer="+(pager?.pkg==pkg)+" relevant="+relevant+" dy="+event.scrollDeltaY+" dx="+event.scrollDeltaX)
+            if(pager==null||pager.pkg!=pkg){inspect(pager);return}
+            if(!inspect(pager)||scheduled()||ShortVideoQuota.blocked(ReelLocal.count(prefs,"yt"),ReelLocal.limit(prefs,"yt")))return
+            if(relevant){
+                youtubeTracker.add(recycler,event.eventTime,event.scrollDeltaY,event.scrollDeltaX,event.fromIndex,event.toIndex,pager.height)
+                handler.removeCallbacks(settle);handler.postDelayed(settle,400L)
+            }
+            return
+        }
         if(event.eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED&&pkg in ShortVideoQuota.packages&&pagerClass(event.className)){
             val pager=activePager()
             if(pager==null||pager.pkg!=pkg){inspect(pager);return}
@@ -144,7 +182,7 @@ class ReelService:AccessibilityService(){
     }
     private fun showCounter(n:Int,limit:Int){
         val label="$n / $limit"
-        counter?.let{it.text=label;return}
+        counter?.let{if(it.text.toString()!=label)it.text=label;return}
         val view=TextView(this).apply{
             text=label;textSize=14f;setTextColor(Color.rgb(248,233,200));typeface=Typeface.DEFAULT_BOLD
             gravity=Gravity.CENTER;setPadding(dp(16),dp(6),dp(16),dp(6))

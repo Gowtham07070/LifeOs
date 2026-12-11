@@ -94,6 +94,23 @@ fun main() {
         tracker.add(7000L,-1100,0,-1,-1,2086)
         check(tracker.finish())
     }
+    test("YouTube duplicate parent stream counts only one swipe") {
+        val t=YouTubeSwipeTracker()
+        listOf(428,395,573,690).forEachIndexed{i,dy->
+            t.add(true,100L+i*110,dy,0,-1,-1,2086)
+            t.add(false,100L+i*110,dy,0,-1,-1,2086)
+        }
+        check(t.finish());check(!t.finish())
+        listOf(401,401,741,543).forEachIndexed{i,dy->t.add(true,2000L+i*110,dy,0,-1,-1,2086)}
+        check(t.finish())
+        t.add(true,4000,450,0,-1,-1,2086)
+        t.add(true,4100,-450,0,-1,-1,2086)
+        check(!t.finish())
+        t.add(false,5000,1100,0,-1,-1,2086)
+        check(t.finish())
+        t.add(true,6000,0,1100,-1,-1,2086)
+        check(!t.finish())
+    }
     test("Instagram actual indexed pager burst counts once") {
         val tracker=PagerSwipeTracker()
         listOf(413,408,298,935,32).forEachIndexed{i,dy->
