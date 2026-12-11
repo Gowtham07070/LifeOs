@@ -39,5 +39,14 @@ fun main() {
     test("negative net") { check(LedgerTotals.summarize(listOf(LedgerAmount(EntryKind.EXPENSE,99))).net == -99L) }
     test("invalid amount") { rejects { LedgerTotals.summarize(listOf(LedgerAmount(EntryKind.INCOME,0))) } }
     test("overflow") { rejects { LedgerTotals.summarize(listOf(LedgerAmount(EntryKind.INCOME,Long.MAX_VALUE),LedgerAmount(EntryKind.INCOME,1))) } }
+    test("transfer preserves total account money") {
+        val moves=listOf(AccountMovement("bank",EntryKind.EXPENSE,10000))
+        val transfers=listOf(AccountTransfer("bank","cash",20000))
+        check(AccountMath.balance("bank",100000,moves,transfers)==70000L)
+        check(AccountMath.balance("cash",0,moves,transfers)==20000L)
+    }
+    test("unassigned entries excluded from account balance") { check(AccountMath.balance("bank",0,listOf(AccountMovement(null,EntryKind.INCOME,1000)),emptyList())==0L) }
+    test("self transfer invalid") { rejects{AccountMath.balance("bank",0,emptyList(),listOf(AccountTransfer("bank","bank",1)))} }
+    test("negative account balance retained") { check(AccountMath.balance("bank",0,listOf(AccountMovement("bank",EntryKind.EXPENSE,100)),emptyList()) == -100L) }
     println("$passed tests passed")
 }

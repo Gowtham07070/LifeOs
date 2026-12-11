@@ -1,5 +1,5 @@
-# LifeOS v0.3 — offline ledger
+# LifeOS v0.4 — offline accounts and transfers
 
-Native Android starter: four palettes, encrypted Room storage, private income and expense creation/edit/delete, category filtering, recorded net income, task completion, local outbox. Schema migration preserves legacy expenses. 29 historical local core tests plus five new ledger tests awaiting CI. Android build and runtime, encryption and migration testing pending. Cloud transport, Google login, accounts/transfers, savings/budgets, payment listener, collaboration, focus and recovery are not yet implemented. Do not use real financial data until security and recovery are tested.
+Native Android, four palettes, encrypted Room storage, private income/expenses, account nicknames with opening balances, bank/cash/wallet accounts, account-linked entries, internal transfers, private task completion and local outbox journal. Existing transactions stay unassigned during migration. Account balances are estimates; transfers do not count as income or expense. No real financial information until security and recovery are verified. V0.3 CI and offline instrumentation passed; V0.4 tests pending. Account editing/archive, savings/budgets, automatic payment listener, Google login, cloud sync, collaboration, focus and recovery remain pending.
 
-Build with JDK 17, Android SDK 35, Gradle 8.9: `gradle :core:smokeTest :app:assembleDebug :app:lintDebug`.
+Build: JDK 17, SDK 35, Gradle 8.9; `gradle :core:smokeTest :app:assembleDebug :app:lintDebug`.

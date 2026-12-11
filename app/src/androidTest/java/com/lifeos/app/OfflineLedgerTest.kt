@@ -28,7 +28,28 @@ class OfflineLedgerTest {
     private fun open(passphrase: ByteArray = key): LifeDatabase {
         return Room.databaseBuilder(context, LifeDatabase::class.java, name)
             .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
-            .addMigrations(MIGRATION_1_2).build()
+            .addMigrations(MIGRATION_1_2,MIGRATION_2_3).build()
+    }
+
+    @Test fun accountsAndTransfersPersist() = runBlocking {
+        var store=open().also{db=it}
+        var repo=LifeRepository(store)
+        repo.addAccount("Bank","Bank","1000")
+        repo.addAccount("Cash","Cash","0")
+        val bank=repo.accounts.first().single{it.name=="Bank"}.id
+        val cash=repo.accounts.first().single{it.name=="Cash"}.id
+        repo.saveEntry(null,"Lunch","100",EntryKind.EXPENSE,"Food",bank)
+        repo.addTransfer(bank,cash,"200")
+        assertTrue(runCatching{repo.addTransfer(bank,bank,"50")}.isFailure)
+        assertTrue(runCatching{repo.addTransfer(bank,"missing","50")}.isFailure)
+        store.close();db=null
+        store=open().also{db=it};repo=LifeRepository(store)
+        assertEquals(bank,repo.expenses.first().single().accountId)
+        assertEquals(20000L,repo.transfers.first().single().amountPaise)
+        assertEquals(4,repo.pending.first())
+        repo.removeTransfer(repo.transfers.first().single())
+        assertTrue(repo.transfers.first().isEmpty())
+        assertEquals(5,repo.pending.first())
     }
 
     @Test fun ledgerAndTaskSurviveRestart() = runBlocking {

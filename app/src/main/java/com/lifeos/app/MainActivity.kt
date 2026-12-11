@@ -267,6 +267,9 @@ class MainActivity : ComponentActivity() {
     val expenses by repo.expenses.collectAsStateWithLifecycle(initialValue=emptyList())
     val tasks by repo.tasks.collectAsStateWithLifecycle(initialValue=emptyList())
     val pending by repo.pending.collectAsStateWithLifecycle(initialValue=0)
+    val accounts by repo.accounts.collectAsStateWithLifecycle(initialValue=emptyList())
+    var accountId by remember { mutableStateOf<String?>(null) }
+    var showAccounts by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }; var amount by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
     var kind by remember { mutableStateOf(EntryKind.EXPENSE) }
@@ -275,7 +278,7 @@ class MainActivity : ComponentActivity() {
     var editing by remember { mutableStateOf<Expense?>(null) }
     var deleting by remember { mutableStateOf<Expense?>(null) }
     val totals = remember(expenses) { runCatching { LedgerTotals.summarize(expenses.map { LedgerAmount(EntryKind.valueOf(it.kind),it.amountPaise) }) }.getOrNull() }
-    fun resetEntry() { editing=null; name=""; amount=""; kind=EntryKind.EXPENSE; category="Other" }
+    fun resetEntry() { editing=null; name=""; amount=""; kind=EntryKind.EXPENSE; category="Other"; accountId=null }
     val scope = rememberCoroutineScope()
     fun perform(block: suspend () -> Unit) { scope.launch { busy=true; error=""; try { block() } catch(e:CancellationException){throw e} catch(_:Exception){error="Unable to save. Check input and try again."} finally {busy=false} } }
     deleting?.let { row ->
@@ -284,7 +287,7 @@ class MainActivity : ComponentActivity() {
             confirmButton={TextButton(enabled=!busy,onClick={perform { repo.removeEntry(row); if(editing?.id==row.id) resetEntry(); deleting=null }}){Text("Delete")}},
             dismissButton={TextButton(enabled=!busy,onClick={deleting=null}){Text("Cancel")}})
     }
-    Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); error=""},icon={Text(listOf("⌂","₹","✓","⚙")[i])},label={Text(label)},enabled=!busy) } } }) { padding ->
+    Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); showAccounts=false; error=""},icon={Text(listOf("⌂","₹","✓","⚙")[i])},label={Text(label)},enabled=!busy) } } }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             item { Spacer(Modifier.height(12.dp)); Text("LifeOS",style=MaterialTheme.typography.headlineLarge); Text("Local mode · $pending queued changes · cloud not connected",style=MaterialTheme.typography.bodySmall) }
             if(tab==3) item { AppearanceSettings(palette, mode, onPalette, onMode) }
@@ -301,6 +304,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if(tab==1) item {
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    FilterChip(selected=!showAccounts,onClick={showAccounts=false},label={Text("Transactions")})
+                    FilterChip(selected=showAccounts,onClick={showAccounts=true;resetEntry()},enabled=!busy,label={Text("Accounts")})
+                }
+            }
+            if(tab==1 && showAccounts) item { AccountsScreen(repo) }
+            if(tab==1 && !showAccounts) item {
                 Text(if(editing==null) "New private transaction" else "Edit transaction",style=MaterialTheme.typography.titleLarge)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     EntryKind.entries.forEach { option ->
@@ -317,8 +327,9 @@ class MainActivity : ComponentActivity() {
                         categories.forEach { option -> DropdownMenuItem(text={Text(option)},onClick={category=option;expanded=false}) }
                     }
                 }
+                AccountPicker("Account",accounts,accountId,true,!busy){accountId=it}
                 Row {
-                    Button(onClick={perform { repo.saveEntry(editing,name,amount,kind,category); resetEntry() }},enabled=!busy && name.isNotBlank() && amount.isNotBlank()){Text("Save locally")}
+                    Button(onClick={perform { repo.saveEntry(editing,name,amount,kind,category,accountId); resetEntry() }},enabled=!busy && name.isNotBlank() && amount.isNotBlank()){Text("Save locally")}
                     if(editing!=null) TextButton(onClick={resetEntry()},enabled=!busy){Text("Cancel")}
                 }
                 if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
@@ -335,15 +346,15 @@ class MainActivity : ComponentActivity() {
                 Button(onClick={perform{repo.addTask(name);name=""}},enabled=!busy && name.isNotBlank()){Text("Save locally")}
                 if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
             }
-            if(tab==1) items(expenses.filter{filter==null || it.kind==filter?.name},key={it.id}) { e ->
+            if(tab==1 && !showAccounts) items(expenses.filter{filter==null || it.kind==filter?.name},key={it.id}) { e ->
                 Card(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(16.dp)){
                         Row(verticalAlignment=Alignment.CenterVertically){
-                            Column(Modifier.weight(1f)){Text(e.title);Text(e.category+" · "+(if(e.kind=="INCOME")"Income" else "Expense"),style=MaterialTheme.typography.bodySmall)}
+                            Column(Modifier.weight(1f)){Text(e.title);Text(e.category+" · "+(accounts.firstOrNull{it.id==e.accountId}?.name?:"Unassigned")+" · "+(if(e.kind=="INCOME")"Income" else "Expense"),style=MaterialTheme.typography.bodySmall)}
                             Text((if(e.kind=="INCOME")"+" else "−")+Money.display(e.amountPaise))
                         }
                         Row {
-                            TextButton(enabled=!busy,onClick={editing=e;name=e.title;amount=java.math.BigDecimal.valueOf(e.amountPaise,2).toPlainString();kind=EntryKind.valueOf(e.kind);category=e.category;error=""}){Text("Edit")}
+                            TextButton(enabled=!busy,onClick={editing=e;name=e.title;amount=java.math.BigDecimal.valueOf(e.amountPaise,2).toPlainString();kind=EntryKind.valueOf(e.kind);category=e.category;accountId=e.accountId;error=""}){Text("Edit")}
                             TextButton(enabled=!busy,onClick={deleting=e}){Text("Delete")}
                         }
                     }
