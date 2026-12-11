@@ -53,5 +53,7 @@ fun main() {
     test("budget remaining exact") { check(PlanningMath.remainingBudget(10000,5001)==4999L) }
     test("overspending retained") { check(PlanningMath.remainingBudget(10000,12000)==-2000L) }
     test("goal fraction capped") { check(PlanningMath.fraction(120,100)==1f) }
+    test("supported reel marker only") { check(ReelHeuristics.isSupportedMarker("com.google.android.youtube",listOf("com.google.android.youtube:id/reel_recycler")));check(!ReelHeuristics.isSupportedMarker("com.google.android.youtube",listOf("com.google.android.youtube:id/comments")));check(!ReelHeuristics.isSupportedMarker("unknown",listOf("unknown:id/reel_recycler"))) }
+    test("reel event debounce") { check(ReelHeuristics.shouldCount(100,-1));check(!ReelHeuristics.shouldCount(1100,100));check(ReelHeuristics.shouldCount(1300,100)) }
     println("$passed tests passed")
 }

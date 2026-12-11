@@ -62,6 +62,7 @@ private fun usageReport(context:Context):UsageReport {
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             FilterChip(selected=section==0,onClick={section=0},label={Text("Focus timer")})
             FilterChip(selected=section==1,onClick={section=1;refreshUsage()},label={Text("Screen time")})
+            FilterChip(selected=section==2,onClick={section=2},label={Text("Reels")})
         }
         if(section==0){
             Text("Offline sessions. App blocking and background reminders are not enabled yet.",style=MaterialTheme.typography.bodySmall)
@@ -81,7 +82,7 @@ private fun usageReport(context:Context):UsageReport {
             }
             Text("Session history",style=MaterialTheme.typography.titleLarge)
             sessions.filter{it.status!="RUNNING"}.take(30).forEach{s->Text(((s.finishedAt?:s.startedAt)-s.startedAt).coerceAtLeast(0).div(60000).toString()+" min · "+s.status+" · "+(tasks.firstOrNull{it.id==s.taskId}?.title?:"Personal focus"))}
-        }else{
+        }else if(section==1){
             Text("Today's estimated app use",style=MaterialTheme.typography.titleLarge)
             Text("Read on demand from Android usage access. Only listed social apps are displayed; no raw events are saved or uploaded. This is total app time, not a reel count.",style=MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick={try{context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))}catch(_:Exception){error="Open Android settings and search Usage access."}}){Text("Manage usage access")}
@@ -94,6 +95,7 @@ private fun usageReport(context:Context):UsageReport {
                 Card(Modifier.fillMaxWidth()){Row(Modifier.padding(14.dp)){Text(line.name,Modifier.weight(1f));Text("${mins/60}h ${mins%60}m")}}
             }
         }
+        if(section==2)ReelScreen()
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
     }
 }
