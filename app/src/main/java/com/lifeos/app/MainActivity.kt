@@ -270,6 +270,7 @@ class MainActivity : ComponentActivity() {
     val accounts by repo.accounts.collectAsStateWithLifecycle(initialValue=emptyList())
     var accountId by remember { mutableStateOf<String?>(null) }
     var showAccounts by remember { mutableStateOf(false) }
+    var showPlanning by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }; var amount by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
     var kind by remember { mutableStateOf(EntryKind.EXPENSE) }
@@ -287,7 +288,7 @@ class MainActivity : ComponentActivity() {
             confirmButton={TextButton(enabled=!busy,onClick={perform { repo.removeEntry(row); if(editing?.id==row.id) resetEntry(); deleting=null }}){Text("Delete")}},
             dismissButton={TextButton(enabled=!busy,onClick={deleting=null}){Text("Cancel")}})
     }
-    Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); showAccounts=false; error=""},icon={Text(listOf("⌂","₹","✓","⚙")[i])},label={Text(label)},enabled=!busy) } } }) { padding ->
+    Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); showAccounts=false; showPlanning=false; error=""},icon={Text(listOf("⌂","₹","✓","⚙")[i])},label={Text(label)},enabled=!busy) } } }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             item { Spacer(Modifier.height(12.dp)); Text("LifeOS",style=MaterialTheme.typography.headlineLarge); Text("Local mode · $pending queued changes · cloud not connected",style=MaterialTheme.typography.bodySmall) }
             if(tab==3) item { AppearanceSettings(palette, mode, onPalette, onMode) }
@@ -305,12 +306,14 @@ class MainActivity : ComponentActivity() {
             }
             if(tab==1) item {
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    FilterChip(selected=!showAccounts,onClick={showAccounts=false},label={Text("Transactions")})
-                    FilterChip(selected=showAccounts,onClick={showAccounts=true;resetEntry()},enabled=!busy,label={Text("Accounts")})
+                    FilterChip(selected=!showAccounts && !showPlanning,onClick={showAccounts=false;showPlanning=false},label={Text("Ledger")})
+                    FilterChip(selected=showAccounts,onClick={showAccounts=true;showPlanning=false;resetEntry()},enabled=!busy,label={Text("Accounts")})
+                    FilterChip(selected=showPlanning,onClick={showPlanning=true;showAccounts=false;resetEntry()},enabled=!busy,label={Text("Planning")})
                 }
             }
             if(tab==1 && showAccounts) item { AccountsScreen(repo) }
-            if(tab==1 && !showAccounts) item {
+            if(tab==1 && showPlanning) item { PlanningScreen(repo) }
+            if(tab==1 && !showAccounts && !showPlanning) item {
                 Text(if(editing==null) "New private transaction" else "Edit transaction",style=MaterialTheme.typography.titleLarge)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     EntryKind.entries.forEach { option ->

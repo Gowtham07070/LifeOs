@@ -28,7 +28,26 @@ class OfflineLedgerTest {
     private fun open(passphrase: ByteArray = key): LifeDatabase {
         return Room.databaseBuilder(context, LifeDatabase::class.java, name)
             .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
-            .addMigrations(MIGRATION_1_2,MIGRATION_2_3).build()
+            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4).build()
+    }
+
+    @Test fun savingsAndBudgetsPersist() = runBlocking {
+        var store=open().also{db=it}
+        var repo=LifeRepository(store)
+        repo.addGoal("Laptop","80000")
+        val goal=repo.goals.first().single()
+        repo.allocateSavings(goal.id,"5000",false)
+        repo.allocateSavings(goal.id,"1000",true)
+        assertTrue(runCatching{repo.allocateSavings(goal.id,"4001",true)}.isFailure)
+        repo.setBudget("2026-12","Food","4000")
+        repo.setBudget("2026-12","Food","4500")
+        store.close();db=null
+        store=open().also{db=it};repo=LifeRepository(store)
+        assertEquals(400000L,repo.savingsMovements.first().sumOf{it.deltaPaise})
+        assertEquals(450000L,repo.budgets.first().single().limitPaise)
+        assertEquals(1L,repo.budgets.first().single().revision)
+        assertEquals(5,repo.pending.first())
+        assertTrue(repo.expenses.first().isEmpty())
     }
 
     @Test fun accountsAndTransfersPersist() = runBlocking {

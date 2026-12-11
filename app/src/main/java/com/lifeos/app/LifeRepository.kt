@@ -3,11 +3,13 @@ import androidx.room.withTransaction
 import com.lifeos.core.Money
 import com.lifeos.core.EntryKind
 import com.lifeos.core.LedgerTotals
+import com.lifeos.core.PlanningMath
 import java.util.UUID
 class LifeRepository(private val db: LifeDatabase) {
     private val dao = db.dao()
     val expenses = dao.expenses(); val tasks = dao.tasks(); val pending = dao.pending()
     val accounts = dao.accounts(); val transfers = dao.transfers()
+    val goals=dao.goals(); val savingsMovements=dao.savingsMovements(); val budgets=dao.budgets()
     private fun id() = UUID.randomUUID().toString()
     suspend fun saveEntry(existing: Expense?, title: String, rupees: String, kind: EntryKind, category: String, accountId: String? = existing?.accountId) {
         require(title.isNotBlank() && title.length <= 200 && category.isNotBlank() && category.length <= 80)
@@ -55,6 +57,34 @@ class LifeRepository(private val db: LifeDatabase) {
         db.withTransaction {
             check(dao.deleteTransfer(row.id)==1)
             dao.enqueue(Outbox(id(),row.id,"PRIVATE_TRANSFER","DELETE",System.currentTimeMillis(),1))
+        }
+    }
+    suspend fun addGoal(name: String, rupees: String) {
+        require(name.isNotBlank() && name.length <= 100)
+        val target=Money.parseRupees(rupees).also{require(it <= LedgerTotals.MAX_ENTRY)}
+        val row=SavingsGoal(id(),name.trim(),target,System.currentTimeMillis())
+        db.withTransaction { dao.insertGoal(row); dao.enqueue(Outbox(id(),row.id,"PRIVATE_GOAL","CREATE",row.createdAt)) }
+    }
+    suspend fun allocateSavings(goalId: String, rupees: String, withdraw: Boolean) {
+        val amount=Money.parseRupees(rupees).also{require(it <= LedgerTotals.MAX_ENTRY)}
+        val delta=if(withdraw) -amount else amount
+        val row=SavingsMovement(id(),goalId,delta,System.currentTimeMillis())
+        db.withTransaction {
+            require(dao.goal(goalId)!=null)
+            PlanningMath.applySavings(dao.saved(goalId),delta)
+            dao.insertSavingsMovement(row)
+            dao.enqueue(Outbox(id(),row.id,"PRIVATE_SAVINGS_MOVEMENT","CREATE",row.createdAt))
+        }
+    }
+    suspend fun setBudget(month: String, category: String, rupees: String) {
+        require(java.time.YearMonth.parse(month).toString()==month && category in PlanningMath.expenseCategories)
+        val limit=Money.parseRupees(rupees).also{require(it <= LedgerTotals.MAX_ENTRY)}
+        val key=month+"|"+category
+        db.withTransaction {
+            val previous=dao.budget(key)
+            val row=MonthlyBudget(key,month,category,limit,(previous?.revision ?: -1L)+1)
+            dao.upsertBudget(row)
+            dao.enqueue(Outbox(id(),key,"PRIVATE_BUDGET",if(previous==null)"CREATE" else "UPDATE",System.currentTimeMillis(),row.revision))
         }
     }
     suspend fun addTask(title: String) {

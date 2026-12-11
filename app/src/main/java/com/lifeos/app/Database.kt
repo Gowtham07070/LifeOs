@@ -13,6 +13,12 @@ data class Expense(@PrimaryKey val id: String, val title: String, val amountPais
 data class Account(@PrimaryKey val id: String, val name: String, val type: String, val openingPaise: Long)
 @Entity(tableName = "transfers")
 data class Transfer(@PrimaryKey val id: String, val fromId: String, val toId: String, val amountPaise: Long, val createdAt: Long)
+@Entity(tableName = "savings_goals")
+data class SavingsGoal(@PrimaryKey val id: String, val name: String, val targetPaise: Long, val createdAt: Long)
+@Entity(tableName = "savings_movements")
+data class SavingsMovement(@PrimaryKey val id: String, val goalId: String, val deltaPaise: Long, val createdAt: Long)
+@Entity(tableName = "budgets")
+data class MonthlyBudget(@PrimaryKey val id: String, val month: String, val category: String, val limitPaise: Long, val revision: Long)
 @Entity(tableName = "tasks")
 data class Task(@PrimaryKey val id: String, val title: String, val done: Boolean = false, val revision: Long = 0)
 @Entity(tableName = "outbox")
@@ -28,6 +34,15 @@ interface LifeDao {
     @Insert suspend fun insertAccount(account: Account)
     @Insert suspend fun insertTransfer(transfer: Transfer)
     @Query("DELETE FROM transfers WHERE id=:id") suspend fun deleteTransfer(id: String): Int
+    @Query("SELECT * FROM savings_goals ORDER BY createdAt DESC, id") fun goals(): Flow<List<SavingsGoal>>
+    @Query("SELECT * FROM savings_movements ORDER BY createdAt DESC, id") fun savingsMovements(): Flow<List<SavingsMovement>>
+    @Query("SELECT * FROM savings_goals WHERE id=:id") suspend fun goal(id: String): SavingsGoal?
+    @Query("SELECT COALESCE(SUM(deltaPaise),0) FROM savings_movements WHERE goalId=:id") suspend fun saved(id: String): Long
+    @Insert suspend fun insertGoal(goal: SavingsGoal)
+    @Insert suspend fun insertSavingsMovement(movement: SavingsMovement)
+    @Query("SELECT * FROM budgets ORDER BY month DESC, category") fun budgets(): Flow<List<MonthlyBudget>>
+    @Query("SELECT * FROM budgets WHERE id=:id") suspend fun budget(id: String): MonthlyBudget?
+    @Upsert suspend fun upsertBudget(budget: MonthlyBudget)
     @Insert suspend fun insertExpense(expense: Expense)
     @Query("UPDATE expenses SET title=:title, amountPaise=:amount, kind=:kind, category=:category, accountId=:accountId, revision=revision+1 WHERE id=:id AND revision=:revision")
     suspend fun updateExpense(id: String, revision: Long, title: String, amount: Long, kind: String, category: String, accountId: String?): Int
@@ -36,7 +51,7 @@ interface LifeDao {
     @Query("UPDATE tasks SET done = :done, revision = revision + 1 WHERE id = :id AND revision = :revision") suspend fun updateTask(id: String, done: Boolean, revision: Long): Int
     @Insert suspend fun enqueue(op: Outbox)
 }
-@Database(entities = [Expense::class, Task::class, Outbox::class, Account::class, Transfer::class], version = 3, exportSchema = true)
+@Database(entities = [Expense::class, Task::class, Outbox::class, Account::class, Transfer::class, SavingsGoal::class, SavingsMovement::class, MonthlyBudget::class], version = 4, exportSchema = true)
 abstract class LifeDatabase : RoomDatabase() { abstract fun dao(): LifeDao }
 
 val MIGRATION_1_2 = object : Migration(1,2) {
@@ -52,5 +67,13 @@ val MIGRATION_2_3 = object : Migration(2,3) {
         db.execSQL("ALTER TABLE expenses ADD COLUMN accountId TEXT")
         db.execSQL("CREATE TABLE IF NOT EXISTS accounts (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, openingPaise INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS transfers (id TEXT NOT NULL PRIMARY KEY, fromId TEXT NOT NULL, toId TEXT NOT NULL, amountPaise INTEGER NOT NULL, createdAt INTEGER NOT NULL)")
+    }
+}
+
+val MIGRATION_3_4 = object : Migration(3,4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS savings_goals (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, targetPaise INTEGER NOT NULL, createdAt INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS savings_movements (id TEXT NOT NULL PRIMARY KEY, goalId TEXT NOT NULL, deltaPaise INTEGER NOT NULL, createdAt INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS budgets (id TEXT NOT NULL PRIMARY KEY, month TEXT NOT NULL, category TEXT NOT NULL, limitPaise INTEGER NOT NULL, revision INTEGER NOT NULL)")
     }
 }

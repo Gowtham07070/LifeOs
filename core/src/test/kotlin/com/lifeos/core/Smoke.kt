@@ -48,5 +48,10 @@ fun main() {
     test("unassigned entries excluded from account balance") { check(AccountMath.balance("bank",0,listOf(AccountMovement(null,EntryKind.INCOME,1000)),emptyList())==0L) }
     test("self transfer invalid") { rejects{AccountMath.balance("bank",0,emptyList(),listOf(AccountTransfer("bank","bank",1)))} }
     test("negative account balance retained") { check(AccountMath.balance("bank",0,listOf(AccountMovement("bank",EntryKind.EXPENSE,100)),emptyList()) == -100L) }
+    test("savings allocation withdrawal") { check(PlanningMath.applySavings(50000,-20000)==30000L) }
+    test("savings over-withdrawal rejected") { rejects{PlanningMath.applySavings(50000,-50001)} }
+    test("budget remaining exact") { check(PlanningMath.remainingBudget(10000,5001)==4999L) }
+    test("overspending retained") { check(PlanningMath.remainingBudget(10000,12000)==-2000L) }
+    test("goal fraction capped") { check(PlanningMath.fraction(120,100)==1f) }
     println("$passed tests passed")
 }

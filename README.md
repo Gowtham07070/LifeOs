@@ -1,5 +1,5 @@
-# LifeOS v0.4 — offline accounts and transfers
+# LifeOS v0.5 — offline savings and budgets
 
-Native Android, four palettes, encrypted Room storage, private income/expenses, account nicknames with opening balances, bank/cash/wallet accounts, account-linked entries, internal transfers, private task completion and local outbox journal. Existing transactions stay unassigned during migration. Account balances are estimates; transfers do not count as income or expense. No real financial information until security and recovery are verified. V0.3 CI and offline instrumentation passed; V0.4 tests pending. Account editing/archive, savings/budgets, automatic payment listener, Google login, cloud sync, collaboration, focus and recovery remain pending.
+Native Android starter: four palettes, encrypted Room, private income/expenses, bank/cash/wallet accounts, account transfers, savings allocation goals, monthly category budgets, task completion and a local outbox journal. Savings allocations are not bank transfers; account balances are estimates. Transfers and allocations are excluded from income/expense totals. V0.3 CI and instrumentation passed; newer milestones require CI/runtime verification. Native payment listener, subscriptions, Google login/cloud sync, collaboration, digital discipline, backup/recovery and release remain pending. No sensitive real data until privacy and recovery are verified.
 
 Build: JDK 17, SDK 35, Gradle 8.9; `gradle :core:smokeTest :app:assembleDebug :app:lintDebug`.

@@ -1,0 +1,3 @@
+# Offline financial planning
+
+Savings allocations are an independent goal-tracking ledger, not movement of real funds. Withdrawals cannot exceed recorded contributions. Goal progress may exceed target. Budget IDs combine month and category; updates replace a limit and increment its revision. Monthly spending uses recorded expense timestamps and the phone's time zone. Transfers and savings allocations are excluded. No push budget alerts, due dates, goal editing or subscription scheduling yet. Additive migration v3 to v4 and new smoke and instrumentation cases; verify all migrations on device before release.
