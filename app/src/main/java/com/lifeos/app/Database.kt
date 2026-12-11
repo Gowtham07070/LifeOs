@@ -26,7 +26,15 @@ data class BillPayment(@PrimaryKey val id: String, val billId: String, val insta
 @Entity(tableName = "payment_inbox", indices=[Index(value=["reference","direction"])])
 data class DetectedPayment(@PrimaryKey val id: String, val source: String, val direction: String, val amountPaise: Long, val reference: String?, val detectedAt: Long, val status: String = "PENDING", val ledgerId: String? = null)
 @Entity(tableName = "tasks")
-data class Task(@PrimaryKey val id: String, val title: String, val done: Boolean = false, val revision: Long = 0)
+data class Task(@PrimaryKey val id: String, val title: String, val done: Boolean = false, val revision: Long = 0,
+    @ColumnInfo(defaultValue="'NORMAL'") val priority:String="NORMAL", val dueDate:String?=null,
+    @ColumnInfo(defaultValue="''") val notes:String="",
+    @ColumnInfo(defaultValue="'TODO'") val status:String="TODO",
+    @ColumnInfo(defaultValue="'NONE'") val repeatRule:String="NONE", val projectId:String?=null)
+@Entity(tableName="task_projects")
+data class TaskProject(@PrimaryKey val id:String,val title:String)
+@Entity(tableName="subtasks")
+data class Subtask(@PrimaryKey val id:String,val taskId:String,val title:String,val done:Boolean=false)
 @Entity(tableName = "outbox")
 data class Outbox(@PrimaryKey val id: String, val entityId: String, val entityType: String, val operation: String, val createdAt: Long, val revision: Long = 0)
 @Dao
@@ -65,11 +73,23 @@ interface LifeDao {
     @Query("UPDATE expenses SET title=:title, amountPaise=:amount, kind=:kind, category=:category, accountId=:accountId, revision=revision+1 WHERE id=:id AND revision=:revision")
     suspend fun updateExpense(id: String, revision: Long, title: String, amount: Long, kind: String, category: String, accountId: String?): Int
     @Query("DELETE FROM expenses WHERE id=:id AND revision=:revision") suspend fun deleteExpense(id: String, revision: Long): Int
+    @Query("SELECT * FROM tasks WHERE id=:id") suspend fun task(id:String):Task?
+    @Query("SELECT * FROM task_projects ORDER BY title") fun projects():Flow<List<TaskProject>>
+    @Query("SELECT * FROM task_projects WHERE id=:id") suspend fun project(id:String):TaskProject?
+    @Insert suspend fun insertProject(row:TaskProject)
+    @Query("SELECT * FROM subtasks ORDER BY rowid") fun subtasks():Flow<List<Subtask>>
+    @Insert suspend fun insertSubtask(row:Subtask)
+    @Query("UPDATE subtasks SET done=:done WHERE id=:id") suspend fun toggleSubtask(id:String,done:Boolean):Int
+    @Query("DELETE FROM subtasks WHERE taskId=:id") suspend fun deleteSubtasks(id:String)
+    @Query("UPDATE tasks SET title=:title,priority=:priority,dueDate=:due,notes=:notes,repeatRule=:repeat,projectId=:project,revision=revision+1 WHERE id=:id AND revision=:revision")
+    suspend fun editTask(id:String,revision:Long,title:String,priority:String,due:String?,notes:String,repeat:String,project:String?):Int
+    @Query("DELETE FROM tasks WHERE id=:id AND revision=:revision") suspend fun deleteTask(id:String,revision:Long):Int
+    @Query("UPDATE tasks SET done=:done,status=:status,revision=revision+1 WHERE id=:id AND revision=:revision") suspend fun transitionTask(id:String,revision:Long,status:String,done:Boolean):Int
     @Insert suspend fun insertTask(task: Task)
-    @Query("UPDATE tasks SET done = :done, revision = revision + 1 WHERE id = :id AND revision = :revision") suspend fun updateTask(id: String, done: Boolean, revision: Long): Int
+    @Query("UPDATE tasks SET done = :done, status=CASE WHEN :done THEN 'DONE' ELSE 'TODO' END, revision = revision + 1 WHERE id = :id AND revision = :revision") suspend fun updateTask(id: String, done: Boolean, revision: Long): Int
     @Insert suspend fun enqueue(op: Outbox)
 }
-@Database(entities = [Expense::class, Task::class, Outbox::class, Account::class, Transfer::class, SavingsGoal::class, SavingsMovement::class, MonthlyBudget::class, Bill::class, BillPayment::class, DetectedPayment::class], version = 5, exportSchema = true)
+@Database(entities = [Expense::class, Task::class, Outbox::class, Account::class, Transfer::class, SavingsGoal::class, SavingsMovement::class, MonthlyBudget::class, Bill::class, BillPayment::class, DetectedPayment::class, TaskProject::class, Subtask::class], version = 6, exportSchema = true)
 abstract class LifeDatabase : RoomDatabase() { abstract fun dao(): LifeDao }
 
 val MIGRATION_1_2 = object : Migration(1,2) {
@@ -102,5 +122,19 @@ val MIGRATION_4_5=object:Migration(4,5){
         db.execSQL("CREATE TABLE IF NOT EXISTS bill_payments (id TEXT NOT NULL PRIMARY KEY,billId TEXT NOT NULL,installment INTEGER NOT NULL,dueDate TEXT NOT NULL,amountPaise INTEGER NOT NULL,paidAt INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS payment_inbox (id TEXT NOT NULL PRIMARY KEY,source TEXT NOT NULL,direction TEXT NOT NULL,amountPaise INTEGER NOT NULL,reference TEXT,detectedAt INTEGER NOT NULL,status TEXT NOT NULL,ledgerId TEXT)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_payment_inbox_reference_direction ON payment_inbox(reference,direction)")
+    }
+}
+
+val MIGRATION_5_6=object:Migration(5,6){
+    override fun migrate(db:SupportSQLiteDatabase){
+        db.execSQL("ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'NORMAL'")
+        db.execSQL("ALTER TABLE tasks ADD COLUMN dueDate TEXT")
+        db.execSQL("ALTER TABLE tasks ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE tasks ADD COLUMN status TEXT NOT NULL DEFAULT 'TODO'")
+        db.execSQL("ALTER TABLE tasks ADD COLUMN repeatRule TEXT NOT NULL DEFAULT 'NONE'")
+        db.execSQL("ALTER TABLE tasks ADD COLUMN projectId TEXT")
+        db.execSQL("UPDATE tasks SET status='DONE' WHERE done=1")
+        db.execSQL("CREATE TABLE IF NOT EXISTS task_projects (id TEXT NOT NULL PRIMARY KEY,title TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS subtasks (id TEXT NOT NULL PRIMARY KEY,taskId TEXT NOT NULL,title TEXT NOT NULL,done INTEGER NOT NULL)")
     }
 }

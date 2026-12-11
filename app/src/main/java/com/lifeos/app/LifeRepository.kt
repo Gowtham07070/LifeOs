@@ -14,6 +14,7 @@ class LifeRepository(private val db: LifeDatabase) {
     val accounts = dao.accounts(); val transfers = dao.transfers()
     val goals=dao.goals(); val savingsMovements=dao.savingsMovements(); val budgets=dao.budgets()
     val bills=dao.bills(); val billPayments=dao.billPayments(); val detectedPayments=dao.detectedPayments()
+    val projects=dao.projects();val subtasks=dao.subtasks()
     private fun id() = UUID.randomUUID().toString()
     suspend fun saveEntry(existing: Expense?, title: String, rupees: String, kind: EntryKind, category: String, accountId: String? = existing?.accountId) {
         require(title.isNotBlank() && title.length <= 200 && category.isNotBlank() && category.length <= 80)
@@ -143,6 +144,61 @@ class LifeRepository(private val db: LifeDatabase) {
             check(dao.resolveDetected(id,"RECORDED",entry.id)==1)
             dao.enqueue(Outbox(this.id(),entry.id,"PRIVATE_LEDGER","CREATE",System.currentTimeMillis()))
         }
+    }
+    suspend fun addProject(title:String){
+        require(title.isNotBlank() && title.length<=100)
+        val row=TaskProject(id(),title.trim())
+        db.withTransaction{dao.insertProject(row);dao.enqueue(Outbox(id(),row.id,"PRIVATE_PROJECT","CREATE",System.currentTimeMillis()))}
+    }
+    suspend fun saveTask(existing:Task?,title:String,priority:String,due:String?,notes:String,repeat:String,project:String?){
+        require(title.isNotBlank() && title.length<=200 && notes.length<=4000)
+        require(priority in setOf("LOW","NORMAL","HIGH") && repeat in setOf("NONE","DAILY","WEEKLY","MONTHLY"))
+        if(due!=null)require(java.time.LocalDate.parse(due).year in 1900..2200)
+        require(repeat=="NONE" || due!=null)
+        db.withTransaction{
+            if(project!=null)require(dao.project(project)!=null)
+            if(existing==null){
+                val row=Task(id(),title.trim(),priority=priority,dueDate=due,notes=notes,repeatRule=repeat,projectId=project)
+                dao.insertTask(row);dao.enqueue(Outbox(id(),row.id,"PRIVATE_TASK","CREATE",System.currentTimeMillis()))
+            }else{
+                check(dao.editTask(existing.id,existing.revision,title.trim(),priority,due,notes,repeat,project)==1)
+                dao.enqueue(Outbox(id(),existing.id,"PRIVATE_TASK","UPDATE",System.currentTimeMillis(),existing.revision+1))
+            }
+        }
+    }
+    suspend fun setTaskStatus(task:Task,status:String){
+        require(status in setOf("TODO","DOING","DONE"))
+        db.withTransaction{
+            val current=dao.task(task.id)?:error("Task missing")
+            require(current.revision==task.revision)
+            if(current.status==status)return@withTransaction
+            check(dao.transitionTask(task.id,task.revision,status,status=="DONE")==1)
+            dao.enqueue(Outbox(id(),task.id,"PRIVATE_TASK","UPDATE",System.currentTimeMillis(),task.revision+1))
+            if(status=="DONE" && current.status!="DONE" && current.repeatRule!="NONE" && current.dueDate!=null){
+                val date=java.time.LocalDate.parse(current.dueDate)
+                val next=when(current.repeatRule){"DAILY"->date.plusDays(1);"WEEKLY"->date.plusWeeks(1);else->date.plusMonths(1)}.toString()
+                val nextId=UUID.nameUUIDFromBytes((current.id+":"+next).toByteArray()).toString()
+                if(dao.task(nextId)==null){
+                    val row=current.copy(id=nextId,done=false,status="TODO",revision=0,dueDate=next)
+                    dao.insertTask(row);dao.enqueue(Outbox(id(),row.id,"PRIVATE_TASK","CREATE",System.currentTimeMillis()))
+                }
+            }
+        }
+    }
+    suspend fun removeTask(task:Task){
+        db.withTransaction{
+            check(dao.deleteTask(task.id,task.revision)==1)
+            dao.deleteSubtasks(task.id)
+            dao.enqueue(Outbox(id(),task.id,"PRIVATE_TASK","DELETE",System.currentTimeMillis(),task.revision+1))
+        }
+    }
+    suspend fun addSubtask(taskId:String,title:String){
+        require(title.isNotBlank() && title.length<=200)
+        val row=Subtask(id(),taskId,title.trim())
+        db.withTransaction{require(dao.task(taskId)!=null);dao.insertSubtask(row);dao.enqueue(Outbox(id(),row.id,"PRIVATE_SUBTASK","CREATE",System.currentTimeMillis()))}
+    }
+    suspend fun toggleSubtask(subtaskId:String,done:Boolean){
+        db.withTransaction{check(dao.toggleSubtask(subtaskId,done)==1);dao.enqueue(Outbox(id(),subtaskId,"PRIVATE_SUBTASK","UPDATE",System.currentTimeMillis()))}
     }
     suspend fun addTask(title: String) {
         require(title.isNotBlank() && title.length <= 200)

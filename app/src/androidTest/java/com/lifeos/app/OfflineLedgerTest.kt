@@ -28,7 +28,24 @@ class OfflineLedgerTest {
     private fun open(passphrase: ByteArray = key): LifeDatabase {
         return Room.databaseBuilder(context, LifeDatabase::class.java, name)
             .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
-            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5).build()
+            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6).build()
+    }
+
+    @Test fun advancedTasksPersist()=runBlocking{
+        var store=open().also{db=it};var repo=LifeRepository(store)
+        repo.addProject("Study")
+        val project=repo.projects.first().single()
+        repo.saveTask(null,"Learn","HIGH","2026-12-11","Notes","DAILY",project.id)
+        val task=repo.tasks.first().single()
+        repo.addSubtask(task.id,"Read")
+        repo.toggleSubtask(repo.subtasks.first().single().id,true)
+        repo.setTaskStatus(task,"DONE")
+        assertEquals(2,repo.tasks.first().size)
+        assertEquals("2026-12-12",repo.tasks.first().single{!it.done}.dueDate)
+        store.close();db=null
+        store=open().also{db=it};repo=LifeRepository(store)
+        assertTrue(repo.subtasks.first().single().done)
+        assertEquals(project.id,repo.tasks.first().single{!it.done}.projectId)
     }
 
     @Test fun billAndPaymentInboxAreIdempotent()=runBlocking{

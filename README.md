@@ -1,3 +1,3 @@
-# LifeOS v0.6 — recurring bills and payment inbox
+# LifeOS v0.7 — advanced private tasks
 
-Offline Android finance, accounts, transfers, savings, budgets, themes, basic tasks, subscription and EMI due-date tracking, and opt-in payment notification listener with local review. V0.5 builds and database tests passed. V0.6 tests pending. Bill marks do not create expenses. Supported payment alerts only; device validation and bank formats remain pending. No unattended ledger posting, raw notification storage or cloud sync. Google login, advanced tasks, collaboration, focus and backup/recovery remain pending. Do not use sensitive real data until security/recovery verified.
+Native Android starter: offline finances, accounts, transfers, savings, budgets, subscriptions and EMIs, opt-in payment inbox, private tasks, projects, checklists, deadline and priority filters, status board and recurrence. V0.5 verified; newer CI pending. No cloud sync, Google sign-in, shared company data, digital discipline, focus timer or background reminders yet. Do not enter real financial data before recovery and privacy verification.

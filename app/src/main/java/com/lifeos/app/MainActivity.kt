@@ -352,12 +352,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            if(tab==2) item {
-                Text("Add private task",style=MaterialTheme.typography.titleLarge)
-                OutlinedTextField(name,{name=it},label={Text("Title")},singleLine=true,modifier=Modifier.fillMaxWidth(),enabled=!busy)
-                Button(onClick={perform{repo.addTask(name);name=""}},enabled=!busy && name.isNotBlank()){Text("Save locally")}
-                if(error.isNotBlank()) Text(error,color=MaterialTheme.colorScheme.error)
-            }
+            if(tab==2) item { AdvancedTasksScreen(repo) }
             if(tab==1 && !showAccounts && !showPlanning && !showBills && !showInbox) items(expenses.filter{filter==null || it.kind==filter?.name},key={it.id}) { e ->
                 Card(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(16.dp)){
@@ -372,7 +367,6 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            if(tab==2) items(tasks,key={it.id}) { task -> Card(Modifier.fillMaxWidth()){Row(Modifier.padding(12.dp)){Checkbox(task.done,{done -> perform{repo.setTask(task,done)}},enabled=!busy);Text(task.title,Modifier.padding(top=12.dp))}} }
             item { Spacer(Modifier.height(20.dp)) }
         }
     }
