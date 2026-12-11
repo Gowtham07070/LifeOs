@@ -15,6 +15,7 @@ class LifeRepository(private val db: LifeDatabase) {
     val goals=dao.goals(); val savingsMovements=dao.savingsMovements(); val budgets=dao.budgets()
     val bills=dao.bills(); val billPayments=dao.billPayments(); val detectedPayments=dao.detectedPayments()
     val projects=dao.projects();val subtasks=dao.subtasks()
+    val focusSessions=dao.focusSessions()
     private fun id() = UUID.randomUUID().toString()
     suspend fun saveEntry(existing: Expense?, title: String, rupees: String, kind: EntryKind, category: String, accountId: String? = existing?.accountId) {
         require(title.isNotBlank() && title.length <= 200 && category.isNotBlank() && category.length <= 80)
@@ -199,6 +200,26 @@ class LifeRepository(private val db: LifeDatabase) {
     }
     suspend fun toggleSubtask(subtaskId:String,done:Boolean){
         db.withTransaction{check(dao.toggleSubtask(subtaskId,done)==1);dao.enqueue(Outbox(id(),subtaskId,"PRIVATE_SUBTASK","UPDATE",System.currentTimeMillis()))}
+    }
+    suspend fun startFocus(minutes:Int,taskId:String?,now:Long=System.currentTimeMillis()){
+        require(minutes in 1..180 && now>=0)
+        db.withTransaction{
+            val running=dao.runningFocus()
+            if(running!=null){
+                require(now>=running.endsAt){"A focus session is already running"}
+                check(dao.finishFocus(running.id,running.endsAt,"COMPLETED")==1)
+            }
+            if(taskId!=null)require(dao.task(taskId)!=null)
+            dao.insertFocus(FocusSession(id(),taskId,now,Math.addExact(now,minutes*60_000L),null,"RUNNING"))
+        }
+    }
+    suspend fun stopFocus(sessionId:String,now:Long=System.currentTimeMillis()){
+        db.withTransaction{
+            val row=dao.focus(sessionId)?:error("Missing session")
+            require(row.status=="RUNNING")
+            val completed=now>=row.endsAt
+            check(dao.finishFocus(sessionId,if(completed)row.endsAt else now.coerceAtLeast(row.startedAt),if(completed)"COMPLETED" else "CANCELLED")==1)
+        }
     }
     suspend fun addTask(title: String) {
         require(title.isNotBlank() && title.length <= 200)

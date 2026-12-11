@@ -35,6 +35,8 @@ data class Task(@PrimaryKey val id: String, val title: String, val done: Boolean
 data class TaskProject(@PrimaryKey val id:String,val title:String)
 @Entity(tableName="subtasks")
 data class Subtask(@PrimaryKey val id:String,val taskId:String,val title:String,val done:Boolean=false)
+@Entity(tableName="focus_sessions")
+data class FocusSession(@PrimaryKey val id:String,val taskId:String?,val startedAt:Long,val endsAt:Long,val finishedAt:Long?,val status:String)
 @Entity(tableName = "outbox")
 data class Outbox(@PrimaryKey val id: String, val entityId: String, val entityType: String, val operation: String, val createdAt: Long, val revision: Long = 0)
 @Dao
@@ -87,9 +89,14 @@ interface LifeDao {
     @Query("UPDATE tasks SET done=:done,status=:status,revision=revision+1 WHERE id=:id AND revision=:revision") suspend fun transitionTask(id:String,revision:Long,status:String,done:Boolean):Int
     @Insert suspend fun insertTask(task: Task)
     @Query("UPDATE tasks SET done = :done, status=CASE WHEN :done THEN 'DONE' ELSE 'TODO' END, revision = revision + 1 WHERE id = :id AND revision = :revision") suspend fun updateTask(id: String, done: Boolean, revision: Long): Int
+    @Query("SELECT * FROM focus_sessions ORDER BY startedAt DESC") fun focusSessions():Flow<List<FocusSession>>
+    @Query("SELECT * FROM focus_sessions WHERE status='RUNNING' LIMIT 1") suspend fun runningFocus():FocusSession?
+    @Query("SELECT * FROM focus_sessions WHERE id=:id") suspend fun focus(id:String):FocusSession?
+    @Insert suspend fun insertFocus(row:FocusSession)
+    @Query("UPDATE focus_sessions SET finishedAt=:at,status=:status WHERE id=:id AND status='RUNNING'") suspend fun finishFocus(id:String,at:Long,status:String):Int
     @Insert suspend fun enqueue(op: Outbox)
 }
-@Database(entities = [Expense::class, Task::class, Outbox::class, Account::class, Transfer::class, SavingsGoal::class, SavingsMovement::class, MonthlyBudget::class, Bill::class, BillPayment::class, DetectedPayment::class, TaskProject::class, Subtask::class], version = 6, exportSchema = true)
+@Database(entities = [Expense::class, Task::class, Outbox::class, Account::class, Transfer::class, SavingsGoal::class, SavingsMovement::class, MonthlyBudget::class, Bill::class, BillPayment::class, DetectedPayment::class, TaskProject::class, Subtask::class, FocusSession::class], version = 7, exportSchema = true)
 abstract class LifeDatabase : RoomDatabase() { abstract fun dao(): LifeDao }
 
 val MIGRATION_1_2 = object : Migration(1,2) {
@@ -136,5 +143,11 @@ val MIGRATION_5_6=object:Migration(5,6){
         db.execSQL("UPDATE tasks SET status='DONE' WHERE done=1")
         db.execSQL("CREATE TABLE IF NOT EXISTS task_projects (id TEXT NOT NULL PRIMARY KEY,title TEXT NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS subtasks (id TEXT NOT NULL PRIMARY KEY,taskId TEXT NOT NULL,title TEXT NOT NULL,done INTEGER NOT NULL)")
+    }
+}
+
+val MIGRATION_6_7=object:Migration(6,7){
+    override fun migrate(db:SupportSQLiteDatabase){
+        db.execSQL("CREATE TABLE IF NOT EXISTS focus_sessions (id TEXT NOT NULL PRIMARY KEY,taskId TEXT,startedAt INTEGER NOT NULL,endsAt INTEGER NOT NULL,finishedAt INTEGER,status TEXT NOT NULL)")
     }
 }

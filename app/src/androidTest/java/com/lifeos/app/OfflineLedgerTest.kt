@@ -28,7 +28,26 @@ class OfflineLedgerTest {
     private fun open(passphrase: ByteArray = key): LifeDatabase {
         return Room.databaseBuilder(context, LifeDatabase::class.java, name)
             .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
-            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6).build()
+            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7).build()
+    }
+
+    @Test fun focusSessionSurvivesRestart()=runBlocking{
+        var store=open().also{db=it};var repo=LifeRepository(store)
+        repo.addTask("Read")
+        val task=repo.tasks.first().single()
+        repo.startFocus(25,task.id,1000L)
+        assertTrue(runCatching{repo.startFocus(25,null,1001L)}.isFailure)
+        store.close();db=null
+        store=open().also{db=it};repo=LifeRepository(store)
+        val session=repo.focusSessions.first().single()
+        assertEquals(task.id,session.taskId)
+        assertEquals(1501000L,session.endsAt)
+        repo.stopFocus(session.id,session.endsAt)
+        assertEquals("COMPLETED",repo.focusSessions.first().single().status)
+        repo.startFocus(15,null,2000000L)
+        val second=repo.focusSessions.first().single{it.status=="RUNNING"}
+        repo.stopFocus(second.id,2001000L)
+        assertEquals("CANCELLED",repo.focusSessions.first().single{it.id==second.id}.status)
     }
 
     @Test fun advancedTasksPersist()=runBlocking{
