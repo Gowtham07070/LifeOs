@@ -1,0 +1,76 @@
+package com.lifeos.app
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.lifeos.core.EntryKind
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.security.SecureRandom
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class OfflineLedgerTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val name = "test-" + UUID.randomUUID() + ".db"
+    private val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+    private var db: LifeDatabase? = null
+
+    @Before fun setup() { System.loadLibrary("sqlcipher") }
+    @After fun cleanup() { db?.close(); context.deleteDatabase(name); key.fill(0) }
+
+    private fun open(passphrase: ByteArray = key): LifeDatabase {
+        return Room.databaseBuilder(context, LifeDatabase::class.java, name)
+            .openHelperFactory(SupportOpenHelperFactory(passphrase.copyOf()))
+            .addMigrations(MIGRATION_1_2).build()
+    }
+
+    @Test fun ledgerAndTaskSurviveRestart() = runBlocking {
+        var store = open().also { db=it }
+        var repo = LifeRepository(store)
+        repo.saveEntry(null,"Salary","35000.00",EntryKind.INCOME,"Salary")
+        repo.saveEntry(null,"Lunch","250.50",EntryKind.EXPENSE,"Food")
+        repo.addTask("Offline task")
+        repo.setTask(repo.tasks.first().single(),true)
+        assertEquals(4,repo.pending.first())
+        store.close(); db=null
+        store=open().also{db=it}; repo=LifeRepository(store)
+        assertEquals(2,repo.expenses.first().size)
+        assertEquals(25050L,repo.expenses.first().single{it.kind=="EXPENSE"}.amountPaise)
+        assertTrue(repo.tasks.first().single().done)
+        assertEquals(4,repo.pending.first())
+    }
+
+    @Test fun staleEditsCannotOverwriteAndFailedWritesDoNotQueue() = runBlocking {
+        val repo=LifeRepository(open().also{db=it})
+        repo.saveEntry(null,"Lunch","250",EntryKind.EXPENSE,"Food")
+        val original=repo.expenses.first().single()
+        repo.saveEntry(original,"Lunch updated","300",EntryKind.EXPENSE,"Food")
+        assertTrue(runCatching{repo.saveEntry(original,"Stale","999",EntryKind.EXPENSE,"Food")}.isFailure)
+        assertEquals(30000L,repo.expenses.first().single().amountPaise)
+        assertEquals(2,repo.pending.first())
+        val current=repo.expenses.first().single()
+        repo.removeEntry(current)
+        assertTrue(repo.expenses.first().isEmpty())
+        assertEquals(3,repo.pending.first())
+    }
+
+    @Test fun wrongDatabaseKeyCannotReadPrivateLedger() = runBlocking {
+        val store=open().also{db=it}
+        LifeRepository(store).saveEntry(null,"Private test transaction","123",EntryKind.EXPENSE,"Other")
+        store.close(); db=null
+        val wrong=key.copyOf().apply{this[0]=(this[0].toInt() xor 1).toByte()}
+        val wrongStore=open(wrong)
+        try {
+            assertTrue(runCatching{wrongStore.dao().expenses().first()}.isFailure)
+        } finally { wrongStore.close(); wrong.fill(0) }
+        val reopened=open().also{db=it}
+        assertEquals("Private test transaction",reopened.dao().expenses().first().single().title)
+    }
+}
