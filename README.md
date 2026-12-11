@@ -1,3 +1,3 @@
-# LifeOS v0.7 — advanced private tasks
+# LifeOS v0.8 — optional Google sign-in foundation
 
-Native Android starter: offline finances, accounts, transfers, savings, budgets, subscriptions and EMIs, opt-in payment inbox, private tasks, projects, checklists, deadline and priority filters, status board and recurrence. V0.5 verified; newer CI pending. No cloud sync, Google sign-in, shared company data, digital discipline, focus timer or background reminders yet. Do not enter real financial data before recovery and privacy verification.
+Offline finance, accounts, transfers, savings, budgets, bills, payment notification inbox, private tasks/projects/checklists/recurrence and selectable themes. Google Credential Manager/Firebase Auth integration is optional and requires current google-services.json and signing fingerprints. Default CI build is offline-only. No cloud data transfer, shared tasks, focus blocker, backup/recovery or account-isolated vault yet. Firestore rules deny all and are not deployed. V0.6 Android build passed; newer tests pending. Do not enter sensitive real data before privacy and recovery verification.

@@ -1,0 +1,5 @@
+# Firebase authentication setup
+
+Keep Spark plan. Firebase project is user-owned; no deployment is performed by this repository. Offline builds omit app/google-services.json. A configured build needs a fresh Firebase Android configuration with OAuth clients after registering the actual signing certificate SHA-1/SHA-256. Keep the file outside Git; do not expose service account keys. Run `gradle :app:signingReport` on the intended signing environment and register the fingerprint in Firebase Console. CI debug signing is ephemeral unless a consistent test key is separately configured. Sign-in uses Android Credential Manager and Firebase Auth; no financial data or local vault ownership changes on sign-in/sign-out. Do not share devices with other users until local account isolation is implemented. Firestore rules are deny-all intentionally and have not been deployed. Real sign-in, encrypted backup and cloud collaboration require separate verification.
+
+References: https://firebase.google.com/docs/auth/android/google-signin and https://developer.android.com/identity/sign-in/credential-manager-siwg-implementation
