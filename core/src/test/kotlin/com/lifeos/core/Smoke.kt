@@ -94,6 +94,21 @@ fun main() {
         tracker.add(7000L,-1100,0,-1,-1,2086)
         check(tracker.finish())
     }
+    test("Instagram actual indexed pager burst counts once") {
+        val tracker=PagerSwipeTracker()
+        listOf(413,408,298,935,32).forEachIndexed{i,dy->
+            val index=if(i<3)3 else 4
+            tracker.add(100L+i*125,dy,0,index,index,2086)
+        }
+        check(tracker.finish());check(!tracker.finish())
+        listOf(417,399,477,758,35).forEachIndexed{i,dy->
+            val index=if(i<3)4 else 5
+            tracker.add(2000L+i*125,dy,0,index,index,2086)
+        }
+        check(tracker.finish());check(!tracker.finish())
+        tracker.add(4000L,0,0,5,5,2086)
+        check(!tracker.finish())
+    }
     test("reel event debounce") { check(ReelHeuristics.shouldCount(100,-1));check(!ReelHeuristics.shouldCount(1100,100));check(ReelHeuristics.shouldCount(1300,100)) }
     test("Shorts settled pager counts both directions once") {
         val t=ShortsScrollTracker();t.seed(0)

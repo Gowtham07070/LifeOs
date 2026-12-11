@@ -18,7 +18,6 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.lifeos.core.ReelHeuristics
 import com.lifeos.core.ShortVideoQuota
 import com.lifeos.core.PagerSwipeTracker
 import com.lifeos.core.FocusSchedule
@@ -46,148 +45,102 @@ class ReelService:AccessibilityService(){
     private var overlayText=""
     private var current=""
     private var currentDay=""
-    private var lastElapsed=-1L
-    private var lastIndex=-1
-    private var lastMarker=""
     private var lastScan=-1L
-    private val shortsTracker=PagerSwipeTracker()
-    private var shortsLastVisible=-1L
-    private data class PagerScroll(val time:Long,val from:Int,val to:Int,val dx:Int,val dy:Int,val height:Int)
-    private fun youtubePager(node:AccessibilityNodeInfo):Boolean{
-        val id=node.viewIdResourceName.orEmpty()
-        val name=id.substringAfter(":id/","")
-        // Actual YouTube Shorts reel_recycler may expose isScrollable=false.
-        // Its exact ID and full-height bounds are more reliable than that flag.
-        return id.startsWith(ShortVideoQuota.YOUTUBE+":id/") &&
-            name in setOf("reel_recycler","reel_pager","reel_view_pager","shorts_pager","shorts_recycler","shorts_view_pager")
-    }
+    private val tracker=PagerSwipeTracker()
+    private data class Pager(val pkg:String,val height:Int,val uniqueLargeList:Boolean)
+    private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     private fun pagerClass(value:CharSequence?)=value?.toString()?.let{it.contains("RecyclerView")||it.contains("ViewPager")}==true
-    private fun youtubeScroll(event:AccessibilityEvent):PagerScroll?{
-        // Ignore the duplicate ViewGroup/FrameLayout scroll notifications emitted for the same swipe.
-        if(!pagerClass(event.className))return null
-        val source=event.source
-        if(source!=null&&youtubePager(source)){
-            val bounds=Rect();source.getBoundsInScreen(bounds)
-            if(bounds.height()>=resources.displayMetrics.heightPixels/2)
-                return PagerScroll(event.eventTime,event.fromIndex,event.toIndex,event.scrollDeltaX,event.scrollDeltaY,bounds.height())
+    private fun isPager(pkg:String,id:String?):Boolean{
+        if(id==null||!id.startsWith(pkg+":id/"))return false
+        val name=id.substringAfter(":id/")
+        return when(pkg){
+            ShortVideoQuota.YOUTUBE->name in setOf("reel_recycler","reel_pager","reel_view_pager","shorts_pager","shorts_recycler","shorts_view_pager")
+            ShortVideoQuota.INSTAGRAM->name in setOf("clips_viewer_view_pager","clips_viewer_recycler_view","clips_pager","reels_view_pager","reel_view_pager")
+            else->false
         }
-        // Missing source IDs occur on some accessibility events. Accept only when
-        // the active YouTube tree contains one large list and it is the Shorts pager.
-        if(!source?.viewIdResourceName.isNullOrBlank())return null
-        val root=rootInActiveWindow?:return null
-        if(root.packageName?.toString()!=ShortVideoQuota.YOUTUBE)return null
-        val queue=java.util.ArrayDeque<AccessibilityNodeInfo>();queue.add(root)
-        var inspected=0;var largeLists=0;var height=0
-        while(queue.isNotEmpty()&&inspected++<400){
-            val node=queue.removeFirst()
+    }
+    private fun activeRoot():AccessibilityNodeInfo?{
+        val initial=rootInActiveWindow?:return null
+        if(initial.packageName?.toString()!=packageName)return initial
+        return windows.firstOrNull{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION&&it.isActive}?.root?:initial
+    }
+    private fun activePager():Pager?{
+        val root=activeRoot()?:return null
+        val pkg=root.packageName?.toString()?:return null
+        if(pkg !in ShortVideoQuota.packages)return null
+        val q=java.util.ArrayDeque<AccessibilityNodeInfo>();q.add(root)
+        var inspected=0;var height=0;var lists=0
+        val minHeight=resources.displayMetrics.heightPixels/2
+        while(q.isNotEmpty()&&inspected++<500){
+            val node=q.removeFirst()
             if(!node.isVisibleToUser)continue
             val bounds=Rect();node.getBoundsInScreen(bounds)
-            if(pagerClass(node.className)&&bounds.height()>=resources.displayMetrics.heightPixels/2){
-                largeLists++
-                if(youtubePager(node))height=bounds.height()
+            if(bounds.height()>=minHeight&&pagerClass(node.className)){
+                lists++
+                if(isPager(pkg,node.viewIdResourceName))height=maxOf(height,bounds.height())
             }
-            for(i in 0 until minOf(node.childCount,50))node.getChild(i)?.let{queue.add(it)}
+            for(i in 0 until minOf(node.childCount,50))node.getChild(i)?.let{q.add(it)}
         }
-        if(height<=0||largeLists!=1)return null
-        return PagerScroll(event.eventTime,event.fromIndex,event.toIndex,event.scrollDeltaX,event.scrollDeltaY,height)
+        if(height==0)return null
+        return Pager(pkg,height,lists==1)
     }
-    private val settleShorts=Runnable{
-        if(shortsTracker.finish()&&current=="yt"){
-            inspect(false,-1,"")
-            if(current=="yt"){
-                val clock=LocalTime.now()
-                val scheduled=prefs.getBoolean("schedule",false)&&runCatching{FocusSchedule.active(clock.hour*60+clock.minute,prefs.getInt("start",540),prefs.getInt("end",1020))}.getOrDefault(false)
-                if(!scheduled&&!ShortVideoQuota.blocked(ReelLocal.count(prefs,"yt"),ReelLocal.limit(prefs,"yt"))){
-                    ReelLocal.advance(prefs,"yt")
-                    inspect(false,-1,"")
-                }
+    private fun scheduled():Boolean{
+        val clock=LocalTime.now()
+        return prefs.getBoolean("schedule",false)&&runCatching{FocusSchedule.active(clock.hour*60+clock.minute,prefs.getInt("start",540),prefs.getInt("end",1020))}.getOrDefault(false)
+    }
+    private val settle=Runnable{
+        val key=current
+        val moved=tracker.finish()
+        if(moved&&key.isNotEmpty()&&inspect()&&current==key&&!scheduled()){
+            if(!ShortVideoQuota.blocked(ReelLocal.count(prefs,key),ReelLocal.limit(prefs,key))){
+                ReelLocal.advance(prefs,key)
+                render(key)
             }
         }
     }
     private val poll=object:Runnable{
-        override fun run(){inspect(false,-1,"");handler.postDelayed(this,800L)}
+        override fun run(){inspect();handler.postDelayed(this,800L)}
     }
-    private fun dp(v:Int)=(v*resources.displayMetrics.density+.5f).toInt()
     override fun onServiceConnected(){super.onServiceConnected();handler.removeCallbacks(poll);handler.post(poll)}
-    private fun clearViewer(){current="";lastIndex=-1;lastMarker="";handler.removeCallbacks(settleShorts);shortsTracker.reset();hideBlock();hideCounter()}
-    private fun scan(root:AccessibilityNodeInfo,pkg:String):Boolean {
-        val queue=java.util.ArrayDeque<AccessibilityNodeInfo>();queue.add(root)
-        var inspected=0
-        while(queue.isNotEmpty()&&inspected++<400){
-            val node=queue.removeFirst()
-            if(node.isVisibleToUser){
-                val id=node.viewIdResourceName
-                if(id!=null&&ShortVideoQuota.viewer(pkg,listOf(id)))return true
-                for(i in 0 until minOf(node.childCount,50))node.getChild(i)?.let{queue.add(it)}
-            }
-        }
-        return false
+    private fun clearViewer(){
+        current="";handler.removeCallbacks(settle);tracker.reset();hideBlock();hideCounter()
     }
-    private fun scrollMarker(event:AccessibilityEvent,pkg:String):String {
-        var node=event.source
-        repeat(8){
-            val n=node?:return ""
-            val id=n.viewIdResourceName
-            if(id!=null&&ReelHeuristics.isSupportedMarker(pkg,listOf(id)))return id
-            node=n.parent
+    private fun inspect(pager:Pager?=activePager()):Boolean{
+        lastScan=SystemClock.elapsedRealtime()
+        if(!prefs.getBoolean("enabled",false)||pager==null){clearViewer();return false}
+        val key=ShortVideoQuota.key(pager.pkg)?:run{clearViewer();return false}
+        val day=ReelLocal.today()
+        if(current!=key||currentDay!=day){
+            current=key;currentDay=day;handler.removeCallbacks(settle);tracker.reset()
         }
-        return ""
+        render(key)
+        return true
+    }
+    private fun render(key:String){
+        val n=ReelLocal.count(prefs,key);val limit=ReelLocal.limit(prefs,key);val blocked=scheduled()
+        if(blocked||ShortVideoQuota.blocked(n,limit)){
+            hideCounter();showBlock(key,n,limit,blocked)
+        }else{hideBlock();showCounter(n,limit)}
     }
     override fun onAccessibilityEvent(event:AccessibilityEvent?){
         if(event==null)return
         val pkg=event.packageName?.toString().orEmpty()
         if(pkg==packageName)return
-        val now=SystemClock.elapsedRealtime()
-        if(event.eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED&&pkg in ShortVideoQuota.packages){
-            if(pkg==ShortVideoQuota.YOUTUBE){
-                youtubeScroll(event)?.let{inspect(true,-1,"",it);return}
-            }else{
-                val marker=scrollMarker(event,pkg)
-                if(marker.isNotEmpty()){inspect(true,event.toIndex,marker);return}
+        if(event.eventType==AccessibilityEvent.TYPE_VIEW_SCROLLED&&pkg in ShortVideoQuota.packages&&pagerClass(event.className)){
+            val pager=activePager()
+            if(pager==null||pager.pkg!=pkg){inspect(pager);return}
+            if(!inspect(pager)||scheduled()||ShortVideoQuota.blocked(ReelLocal.count(prefs,current),ReelLocal.limit(prefs,current)))return
+            val sourceId=event.source?.viewIdResourceName
+            // Only the exact full-screen pager, never the enclosing Instagram tab pager,
+            // a comments list, a generic ViewGroup duplicate, or a home-feed recycler.
+            val relevant=isPager(pkg,sourceId)||(sourceId.isNullOrBlank()&&pager.uniqueLargeList)
+            if(relevant){
+                tracker.add(event.eventTime,event.scrollDeltaY,event.scrollDeltaX,event.fromIndex,event.toIndex,pager.height)
+                handler.removeCallbacks(settle);handler.postDelayed(settle,330L)
             }
+            return
         }
-        if(event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||now-lastScan>=500L)inspect(false,-1,"")
-    }
-    private fun inspect(scrolled:Boolean,index:Int,marker:String,pager:PagerScroll?=null){
-        lastScan=SystemClock.elapsedRealtime()
-        if(!prefs.getBoolean("enabled",false)){shortsTracker.reset();shortsLastVisible=-1L;clearViewer();return}
-        val initial=rootInActiveWindow?:run{clearViewer();return}
-        val root=if(initial.packageName?.toString()==packageName&&current.isNotEmpty())windows.firstOrNull{it.type==android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION&&it.isActive}?.root?:initial else initial
-        val pkg=root.packageName?.toString().orEmpty()
-        if(pkg!=ShortVideoQuota.YOUTUBE){shortsTracker.reset();shortsLastVisible=-1L}
-        val key=ShortVideoQuota.key(pkg)?:run{clearViewer();return}
-        if(!scan(root,pkg)){
-            if(shortsLastVisible>=0&&lastScan-shortsLastVisible>1500L){shortsTracker.reset();shortsLastVisible=-1L}
-            clearViewer();return
-        }
-        val day=ReelLocal.today()
-        val now=SystemClock.elapsedRealtime()
-        val first=current!=key||currentDay!=day
-        if(first){if(currentDay!=day)shortsTracker.reset();current=key;currentDay=day;lastIndex=-1;lastMarker=""}
-        if(key=="yt"){
-            shortsLastVisible=now
-
-        }
-        val clock=LocalTime.now()
-        val scheduled=prefs.getBoolean("schedule",false)&&runCatching{FocusSchedule.active(clock.hour*60+clock.minute,prefs.getInt("start",540),prefs.getInt("end",1020))}.getOrDefault(false)
-        if(!scheduled&&!ShortVideoQuota.blocked(ReelLocal.count(prefs,key),ReelLocal.limit(prefs,key))){
-            val duplicate=index>=0&&index==lastIndex&&marker==lastMarker
-            val countTransition=if(key=="yt"){
-                pager?.let{
-                    shortsTracker.add(it.time,it.dy,it.dx,it.from,it.to,it.height)
-                    handler.removeCallbacks(settleShorts)
-                    handler.postDelayed(settleShorts,330L)
-                }
-                false
-            }else first||(scrolled&&!duplicate&&ReelHeuristics.shouldCount(now,lastElapsed))
-            if(countTransition){
-                ReelLocal.advance(prefs,key);lastElapsed=now;lastIndex=index;lastMarker=marker
-            }
-        }
-        val n=ReelLocal.count(prefs,key);val limit=ReelLocal.limit(prefs,key)
-        if(scheduled||ShortVideoQuota.blocked(n,limit)){
-            hideCounter();showBlock(key,n,limit,scheduled)
-        }else{hideBlock();showCounter(n,limit)}
+        if(event.eventType==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||SystemClock.elapsedRealtime()-lastScan>=500L)inspect()
     }
     private fun showCounter(n:Int,limit:Int){
         val label="$n / $limit"
@@ -213,7 +166,7 @@ class ReelService:AccessibilityService(){
             addView(TextView(this@ReelService).apply{text=display;textSize=38f;typeface=Typeface.DEFAULT_BOLD;setTextColor(Color.rgb(217,184,115));gravity=Gravity.CENTER})
             addView(TextView(this@ReelService).apply{text=summary;textSize=22f;setTextColor(Color.WHITE);gravity=Gravity.CENTER;setPadding(0,dp(12),0,dp(8))})
             addView(TextView(this@ReelService).apply{text=if(scheduled)"Available when your focus window ends." else "Available again after midnight.";textSize=15f;setTextColor(Color.LTGRAY);gravity=Gravity.CENTER})
-            addView(Button(this@ReelService).apply{text="Return to browsing";setOnClickListener{hideBlock();performGlobalAction(GLOBAL_ACTION_BACK);handler.postDelayed({inspect(false,-1,"")},350L)}})
+            addView(Button(this@ReelService).apply{text="Return to browsing";setOnClickListener{hideBlock();performGlobalAction(GLOBAL_ACTION_BACK);handler.postDelayed({inspect()},350L)}})
         }
         val params=WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT,WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.OPAQUE).apply{gravity=Gravity.CENTER}
