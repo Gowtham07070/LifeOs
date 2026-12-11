@@ -1,0 +1,3 @@
+# Automatic encrypted snapshot backup
+
+Opt-in, UID-bound, device-writer-only. Recovery password is wrapped by Android Keystore, then used by existing AES-GCM/PBKDF2 snapshot export. WorkManager schedules 12-hour network-constrained uploads; Android may defer execution. Firestore stores only ciphertext and revision/device/operation metadata. Maximum 700 KB ciphertext (single document). Compare-and-set prevents stale overwrites; an operation ID handles ambiguous commits. Restore requires empty vault and correct password. No bidirectional merge, multi-writer transfer, deletion or cloud key recovery yet. Pause/sign-out cancels future jobs. Rules not deployed. Keep Spark; monitor quota. Local vault is still single-device and not fully account-isolated. Test before real data.

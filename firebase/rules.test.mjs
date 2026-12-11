@@ -46,3 +46,20 @@ test('friend consent, task roles, revocation and finance denial',async()=>{
   await assertFails(updateDoc(c(b),{status:'ACCEPTED',updatedAt:serverTimestamp()}));
  }finally{await env.cleanup();}
 });
+
+test('encrypted backup owner and compare-and-set rules',async()=>{
+ const env=await initializeTestEnvironment({projectId:'demo-lifeos',firestore:{rules:readFileSync('firebase/firestore.rules','utf8')}});
+ try{
+  await env.clearFirestore();
+  const a=env.authenticatedContext('alice').firestore(),b=env.authenticatedContext('bob').firestore();
+  const {Bytes}=await import('firebase/firestore');
+  const ref=client=>doc(client,'vault_backups','alice');
+  const payload={ciphertext:Bytes.fromUint8Array(new Uint8Array(64)),revision:1,device:'device1',operation:'op1',updatedAt:serverTimestamp()};
+  await assertFails(setDoc(ref(b),payload));
+  await assertSucceeds(setDoc(ref(a),payload));
+  await assertFails(getDoc(ref(b)));
+  await assertFails(updateDoc(ref(a),{revision:3,updatedAt:serverTimestamp()}));
+  await assertFails(updateDoc(ref(a),{revision:2,device:'other',updatedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(ref(a),{revision:2,operation:'op2',updatedAt:serverTimestamp()}));
+ }finally{await env.cleanup();}
+});

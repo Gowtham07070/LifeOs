@@ -58,9 +58,9 @@ private fun webClientId(context: Context):String? {
             }){Text(if(busy)"Connecting…" else "Sign in with Google")}
         }else{
             Text(user?.email?:"Google account connected")
-            Text("Shared tasks are available after the server rules are deployed. Private vault synchronization is not enabled.",style=MaterialTheme.typography.bodySmall)
+            Text("Shared tasks are available after the server rules are deployed. Encrypted cloud backup is separately opt-in.",style=MaterialTheme.typography.bodySmall)
             OutlinedButton(enabled=!busy,onClick={busy=true;error="";scope.launch{
-                try{auth.signOut();CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())}
+                try{CloudVault(context.applicationContext).disable();auth.signOut();CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())}
                 catch(e:CancellationException){throw e}catch(_:Exception){error="Account signed out locally; credential cleanup may need retry."}finally{busy=false}
             }}){Text("Sign out")}
         }

@@ -76,7 +76,22 @@ service cloud.firestore {
         allow delete: if false;
       }
     }
-    // No private vault, personal finance, company records or other path is writable.
+    match /vault_backups/{id} {
+      function validBackup() {
+        let d = request.resource.data;
+        return signed() && uid() == id
+          && d.keys().hasOnly(['ciphertext','revision','device','operation','updatedAt'])
+          && d.ciphertext is bytes && d.ciphertext.size() >= 53 && d.ciphertext.size() <= 700000
+          && d.revision is int && d.device is string && d.device.size() <= 64
+          && d.operation is string && d.operation.size() <= 64 && d.updatedAt == request.time;
+      }
+      allow get: if signed() && uid() == id;
+      allow list, delete: if false;
+      allow create: if validBackup() && request.resource.data.revision == 1;
+      allow update: if validBackup() && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.device == resource.data.device;
+    }
+    // No plaintext private finance or company records are writable.
     match /{document=**} { allow read, write: if false; }
   }
 }
