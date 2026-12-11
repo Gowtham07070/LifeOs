@@ -206,6 +206,36 @@ class OfflineLedgerTest {
         assertEquals(1,repo.detectedPayments.first().size)
     }
 
+    @Test fun simplePaymentApprovalAndRejection() = runBlocking {
+        val store=open().also{db=it}
+        val repo=LifeRepository(store)
+        val debit=com.lifeos.core.PaymentCandidate(100,com.lifeos.core.PaymentDirection.DEBIT,null,true)
+        repo.capturePayment("manual-one","Google Pay",debit,1)
+        repo.capturePayment("manual-one","Google Pay",debit,1)
+        assertEquals(1,repo.detectedPayments.first().size)
+        assertTrue(repo.expenses.first().isEmpty())
+        repo.reviewPayment("manual-one",true,"Tea")
+        assertEquals("MANUAL_APPROVED",repo.detectedPayments.first().single().status)
+        assertEquals("Tea",repo.expenses.first().single().title)
+        assertEquals(100L,repo.expenses.first().single().amountPaise)
+        assertTrue(runCatching{repo.reviewPayment("manual-one",true,"again")}.isFailure)
+        repo.capturePayment("manual-two","Google Pay",debit.copy(direction=com.lifeos.core.PaymentDirection.CREDIT),2)
+        repo.reviewPayment("manual-two",false)
+        assertEquals(1,repo.expenses.first().size)
+        assertEquals("DISMISSED",repo.detectedPayments.first().single{it.id=="manual-two"}.status)
+        repo.capturePayment("manual-three","Google Pay",debit.copy(direction=com.lifeos.core.PaymentDirection.CREDIT),3)
+        repo.reviewPayment("manual-three",true)
+        assertEquals("Google Pay receipt",repo.expenses.first().single{it.kind=="INCOME"}.title)
+        assertEquals(2,repo.expenses.first().size)
+        repo.capturePayment("fake","Unknown SMS",debit,4)
+        assertTrue(repo.detectedPayments.first().none{it.id=="fake"})
+        repo.capturePayment("conflict-a","Google Pay",debit.copy(reference="123456789012"),5)
+        repo.capturePayment("conflict-b","Google Pay",debit.copy(reference="123456789012",amountPaise=200),6)
+        assertTrue(runCatching{repo.reviewPayment("conflict-a",true)}.isFailure)
+        repo.reviewPayment("conflict-b",false)
+        assertEquals(2,repo.expenses.first().size)
+    }
+
     @Test fun savingsAndBudgetsPersist() = runBlocking {
         var store=open().also{db=it}
         var repo=LifeRepository(store)

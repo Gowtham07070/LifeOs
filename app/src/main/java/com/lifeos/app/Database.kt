@@ -73,6 +73,7 @@ interface LifeDao {
     @Query("UPDATE payment_inbox SET status='CONFLICT' WHERE reference=:reference AND status='PENDING'") suspend fun flagPaymentConflict(reference:String):Int
     @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun insertDetected(row:DetectedPayment):Long
     @Query("UPDATE payment_inbox SET status='RECORDED', ledgerId=:ledgerId, reference=:reference WHERE id=:id AND status='PENDING'") suspend fun recordDetectedWithReference(id:String,ledgerId:String,reference:String):Int
+    @Query("UPDATE payment_inbox SET status='DISMISSED', ledgerId=NULL WHERE id=:id AND status IN ('PENDING','CONFLICT')") suspend fun rejectPayment(id:String):Int
     @Query("UPDATE payment_inbox SET status=:status, ledgerId=:ledgerId WHERE id=:id AND status='PENDING'") suspend fun resolveDetected(id:String,status:String,ledgerId:String?):Int
     @Insert suspend fun insertExpense(expense: Expense)
     @Query("UPDATE expenses SET title=:title, amountPaise=:amount, kind=:kind, category=:category, accountId=:accountId, revision=revision+1 WHERE id=:id AND revision=:revision")

@@ -154,6 +154,28 @@ class LifeRepository(private val db: LifeDatabase) {
             dao.enqueue(Outbox(this.id(),entry.id,"PRIVATE_LEDGER","CREATE",System.currentTimeMillis()))
         }
     }
+    suspend fun reviewPayment(id:String,approve:Boolean,note:String=""){
+        require(note.trim().length<=200)
+        db.withTransaction{
+            val row=dao.detected(id)?:error("Payment missing")
+            if(!approve){
+                require(row.status in setOf("PENDING","CONFLICT"))
+                check(dao.rejectPayment(id)==1)
+                return@withTransaction
+            }
+            require(row.status=="PENDING")
+            require(row.source in paymentSources.values)
+            require(row.amountPaise in 1..LedgerTotals.MAX_ENTRY)
+            require(row.direction in setOf(PaymentDirection.DEBIT.name,PaymentDirection.CREDIT.name))
+            row.reference?.let{ref->require(dao.paymentsWithReference(ref).all{it.id==row.id||it.status=="DISMISSED"})}
+            val kind=if(row.direction=="DEBIT")EntryKind.EXPENSE else EntryKind.INCOME
+            val title=note.trim().ifBlank{row.source+(if(kind==EntryKind.EXPENSE)" payment" else " receipt")}
+            val entry=Expense(this.id(),title,row.amountPaise,row.detectedAt,kind.name,"Other",accountId=null)
+            dao.insertExpense(entry)
+            check(dao.resolveDetected(id,"MANUAL_APPROVED",entry.id)==1)
+            dao.enqueue(Outbox(this.id(),entry.id,"PRIVATE_LEDGER","CREATE",System.currentTimeMillis()))
+        }
+    }
     suspend fun addProject(title:String){
         require(title.isNotBlank() && title.length<=100)
         val row=TaskProject(id(),title.trim())
