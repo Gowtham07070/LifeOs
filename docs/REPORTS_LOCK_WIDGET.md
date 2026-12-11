@@ -1,0 +1,3 @@
+# Reports, app protection and widget
+
+Monthly reports use the device timezone and recorded income/expenses, with categories and six-month comparison. Biometric/device credential authentication gates the main activity on cold launch and after backgrounding; FLAG_SECURE hides screenshot/recents contents. It is a UI lock, not a cryptographic key-release policy; background jobs may still access the encrypted vault. Widget launches Finance, Tasks or Focus without displaying private values, and opens through the lock screen. Widget and authentication need physical-device tests. No signed production build yet.

@@ -1,7 +1,9 @@
 package com.lifeos.app
 
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import android.content.Intent
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
@@ -223,10 +225,23 @@ private fun AppearanceSettings(
     Text("No internet connection is needed to change your theme.", style = MaterialTheme.typography.bodySmall)
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    private var locked by mutableStateOf(false)
+    private var lockEnabledState by mutableStateOf(false)
+    private var authenticating by mutableStateOf(false)
+    private var lockError by mutableStateOf("")
+    private var requestedTab by mutableIntStateOf(0)
+    private val lockPrefs by lazy { getSharedPreferences(AppLock.PREFS, MODE_PRIVATE) }
+    private fun unlock(){ if(authenticating)return; authenticating=true;lockError=""; AppLock.authenticate(this,{authenticating=false;locked=false},{authenticating=false;lockError=it}) }
+    override fun onStop(){super.onStop();if(lockPrefs.getBoolean("enabled",false)&&!authenticating)locked=true}
+    override fun onNewIntent(intent:Intent){super.onNewIntent(intent);setIntent(intent);requestedTab=intent.getIntExtra("start_tab",0).coerceIn(0,4)}
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        lockEnabledState=lockPrefs.getBoolean("enabled",false)
+        locked=lockEnabledState
+        requestedTab=intent.getIntExtra("start_tab",0).coerceIn(0,4)
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         setContent {
             var palette by remember { mutableStateOf(AppPalette.entries.firstOrNull { it.name == prefs.getString("palette", null) } ?: AppPalette.MIDNIGHT) }
@@ -252,7 +267,18 @@ class MainActivity : ComponentActivity() {
                 }
                 Surface(modifier=Modifier.fillMaxSize()) {
                     val current = repo
-                    if(current != null) LifeScreen(current, palette, mode,
+                    if(locked) Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
+                        Text("LifeOS locked",style=MaterialTheme.typography.headlineMedium)
+                        Button(enabled=!authenticating,onClick={unlock()}){Text("Unlock")}
+                        if(lockError.isNotBlank())Text(lockError)
+                    } else if(current != null) LifeScreen(current, palette, mode, requestedTab,
+                        lockEnabled=lockEnabledState,
+                        onLockChange={enabled->
+                            if(AppLock.available(this)&&!authenticating){
+                                authenticating=true;lockError=""
+                                AppLock.authenticate(this,{authenticating=false;lockPrefs.edit().putBoolean("enabled",enabled).apply();lockEnabledState=enabled},{authenticating=false;lockError=it})
+                            } else lockError="Set up a device screen lock or biometric first."
+                        }, lockError=lockError,
                         onPalette = { palette = it; prefs.edit().putString("palette", it.name).apply() },
                         onMode = { mode = it; prefs.edit().putString("mode", it.name).apply() }) else Box(Modifier.safeDrawingPadding().padding(24.dp)) { Text(if(failure) "Local storage could not be initialized. Existing data has not been erased." else "Opening local vault…") }
                 }
@@ -261,7 +287,8 @@ class MainActivity : ComponentActivity() {
     }
 }
 @Composable private fun LifeScreen(
-    repo: LifeRepository, palette: AppPalette, mode: AppearanceMode,
+    repo: LifeRepository, palette: AppPalette, mode: AppearanceMode, requestedTab:Int,
+    lockEnabled:Boolean,onLockChange:(Boolean)->Unit,lockError:String,
     onPalette: (AppPalette) -> Unit, onMode: (AppearanceMode) -> Unit
 ) {
     val expenses by repo.expenses.collectAsStateWithLifecycle(initialValue=emptyList())
@@ -273,7 +300,9 @@ class MainActivity : ComponentActivity() {
     var showPlanning by remember { mutableStateOf(false) }
     var showBills by remember { mutableStateOf(false) }
     var showInbox by remember { mutableStateOf(false) }
-    var tab by remember { mutableIntStateOf(0) }
+    var showReports by remember { mutableStateOf(false) }
+    var tab by remember { mutableIntStateOf(requestedTab) }
+    LaunchedEffect(requestedTab){tab=requestedTab}
     var taskSection by remember { mutableIntStateOf(0) }
     var name by remember { mutableStateOf("") }; var amount by remember { mutableStateOf("") }; var error by remember { mutableStateOf("") }; var busy by remember { mutableStateOf(false) }
     var kind by remember { mutableStateOf(EntryKind.EXPENSE) }
@@ -291,10 +320,10 @@ class MainActivity : ComponentActivity() {
             confirmButton={TextButton(enabled=!busy,onClick={perform { repo.removeEntry(row); if(editing?.id==row.id) resetEntry(); deleting=null }}){Text("Delete")}},
             dismissButton={TextButton(enabled=!busy,onClick={deleting=null}){Text("Cancel")}})
     }
-    Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); showAccounts=false; showPlanning=false; showBills=false; showInbox=false; error=""},icon={Text(listOf("⌂","₹","✓","◷","⚙")[i])},label={Text(label)},enabled=!busy) } } }) { padding ->
+    Scaffold(bottomBar={ NavigationBar { listOf("Home","Finance","Tasks","Focus","Settings").forEachIndexed { i,label -> NavigationBarItem(selected=tab==i,onClick={tab=i; resetEntry(); showAccounts=false; showPlanning=false; showBills=false; showInbox=false; showReports=false; error=""},icon={Text(listOf("⌂","₹","✓","◷","⚙")[i])},label={Text(label)},enabled=!busy) } } }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal=20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             item { Spacer(Modifier.height(12.dp)); Text("LifeOS",style=MaterialTheme.typography.headlineLarge); Text("Local mode · $pending queued changes · cloud not connected",style=MaterialTheme.typography.bodySmall) }
-            if(tab==4) item { AppearanceSettings(palette, mode, onPalette, onMode); HorizontalDivider(); CloudAccountScreen(); HorizontalDivider(); BackupScreen(repo.backup); HorizontalDivider(); CloudVaultScreen() }
+            if(tab==4) item { AppearanceSettings(palette, mode, onPalette, onMode); HorizontalDivider(); CloudAccountScreen(); HorizontalDivider(); BackupScreen(repo.backup); HorizontalDivider(); CloudVaultScreen(); HorizontalDivider(); Text("App protection",style=MaterialTheme.typography.titleLarge); Row{Column(Modifier.weight(1f)){Text("Require device authentication");Text("Locks when the app leaves the foreground.",style=MaterialTheme.typography.bodySmall)};Switch(checked=lockEnabled,onCheckedChange=onLockChange)}; if(lockError.isNotBlank())Text(lockError,color=MaterialTheme.colorScheme.error) }
             if(tab==0 || tab==1) item {
                 Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer)){
                     Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
@@ -308,22 +337,24 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if(tab==1) item {
-                val current=when{showAccounts->1;showPlanning->2;showBills->3;showInbox->4;else->0}
+                val current=when{showAccounts->1;showPlanning->2;showBills->3;showInbox->4;showReports->5;else->0}
                 Column {
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        listOf("Ledger","Accounts","Planning").forEachIndexed{i,label->FilterChip(selected=current==i,enabled=!busy,onClick={showAccounts=i==1;showPlanning=i==2;showBills=false;showInbox=false;resetEntry()},label={Text(label)})}
+                        listOf("Ledger","Accounts","Planning").forEachIndexed{i,label->FilterChip(selected=current==i,enabled=!busy,onClick={showAccounts=i==1;showPlanning=i==2;showBills=false;showInbox=false;showReports=false;resetEntry()},label={Text(label)})}
                     }
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         FilterChip(selected=showBills,enabled=!busy,onClick={showAccounts=false;showPlanning=false;showBills=true;showInbox=false;resetEntry()},label={Text("Bills & EMI")})
-                        FilterChip(selected=showInbox,enabled=!busy,onClick={showAccounts=false;showPlanning=false;showBills=false;showInbox=true;resetEntry()},label={Text("Payment inbox")})
+                        FilterChip(selected=showInbox,enabled=!busy,onClick={showAccounts=false;showPlanning=false;showBills=false;showInbox=true;showReports=false;resetEntry()},label={Text("Payment inbox")})
+                        FilterChip(selected=showReports,enabled=!busy,onClick={showAccounts=false;showPlanning=false;showBills=false;showInbox=false;showReports=true;resetEntry()},label={Text("Reports")})
                     }
                 }
             }
+            if(tab==1 && showReports) item { ReportsScreen(repo) }
             if(tab==1 && showBills) item { BillsScreen(repo) }
             if(tab==1 && showInbox) item { PaymentInboxScreen(repo) }
             if(tab==1 && showAccounts) item { AccountsScreen(repo) }
             if(tab==1 && showPlanning) item { PlanningScreen(repo) }
-            if(tab==1 && !showAccounts && !showPlanning && !showBills && !showInbox) item {
+            if(tab==1 && !showAccounts && !showPlanning && !showBills && !showInbox && !showReports) item {
                 Text(if(editing==null) "New private transaction" else "Edit transaction",style=MaterialTheme.typography.titleLarge)
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     EntryKind.entries.forEach { option ->
@@ -364,7 +395,7 @@ class MainActivity : ComponentActivity() {
             if(tab==2 && taskSection==1) item { CompanyScreen(repo.company) }
             if(tab==2 && taskSection==2) item { CloudFriendsScreen() }
             if(tab==3) item { FocusScreen(repo) }
-            if(tab==1 && !showAccounts && !showPlanning && !showBills && !showInbox) items(expenses.filter{filter==null || it.kind==filter?.name},key={it.id}) { e ->
+            if(tab==1 && !showAccounts && !showPlanning && !showBills && !showInbox && !showReports) items(expenses.filter{filter==null || it.kind==filter?.name},key={it.id}) { e ->
                 Card(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(16.dp)){
                         Row(verticalAlignment=Alignment.CenterVertically){

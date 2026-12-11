@@ -12,6 +12,8 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.security.KeyStore
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -40,6 +42,7 @@ internal object DeviceSecret {
     }
 }
 internal class CloudVault(private val context:Context){
+    companion object{private val uploadMutex=Mutex()}
     private val prefs=context.getSharedPreferences("cloud_vault",Context.MODE_PRIVATE)
     private val app get()=FirebaseApp.getApps(context).firstOrNull{it.name==FirebaseApp.DEFAULT_APP_NAME}?:error("Firebase not configured")
     private val auth get()=FirebaseAuth.getInstance(app)
@@ -75,7 +78,7 @@ internal class CloudVault(private val context:Context){
         WorkManager.getInstance(context).cancelUniqueWork("lifeos-vault-periodic")
         WorkManager.getInstance(context).cancelUniqueWork("lifeos-vault-now")
     }
-    suspend fun upload(){
+    suspend fun upload()=uploadMutex.withLock {
         val uid=owner?:return
         if(!enabled||auth.currentUser?.uid!=uid)return
         val encoded=prefs.getString("secret",null)?:error("Recovery key unavailable")

@@ -65,5 +65,13 @@ fun main() {
         rejects{BackupCipher.decrypt(encrypted,secret)}
         secret.fill(' ')
     }
+    test("monthly finance report category totals") {
+        val zone=java.time.ZoneId.of("Asia/Kolkata")
+        val month=java.time.YearMonth.parse("2026-12")
+        val at=month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val rows=listOf(ReportEntry(EntryKind.INCOME,10000,"Salary",at),ReportEntry(EntryKind.EXPENSE,1500,"Food",at),ReportEntry(EntryKind.EXPENSE,500,"Food",at),ReportEntry(EntryKind.EXPENSE,900,"Other",at-1))
+        val report=FinanceReport.monthly(rows,month,zone)
+        check(report.net==8000L&&report.categories==mapOf("Food" to 2000L))
+    }
     println("$passed tests passed")
 }
