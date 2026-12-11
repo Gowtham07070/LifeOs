@@ -50,7 +50,7 @@ class NavigationSmokeTest {
         try{
             context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             assertTrue(device.wait(Until.hasObject(By.text("LifeOS")),20000))
-            val labels=listOf("Add transaction","New task","Tasks today","Instagram today","YouTube today","Focus time")
+            val labels=listOf("Add transaction","New task","Tasks today","Reels today","Shorts today","Focus time")
             val seen=mutableSetOf<String>()
             var compared=0
             repeat(8){

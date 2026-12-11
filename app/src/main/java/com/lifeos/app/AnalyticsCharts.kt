@@ -84,7 +84,7 @@ internal data class PlotPoint(val label:String,val first:Double,val second:Doubl
     val moves by repo.savingsMovements.collectAsStateWithLifecycle(initialValue=emptyList())
     val sessions by repo.focusSessions.collectAsStateWithLifecycle(initialValue=emptyList())
     val context=LocalContext.current
-    val usage by rememberTodayUsage()
+    val videoCounts by rememberVideoCounts()
     val goal=goals.firstOrNull()
     val saved=goal?.let{g->moves.filter{it.goalId==g.id}.sumOf{it.deltaPaise}}?:0L
     val today=LocalDate.now()
@@ -94,8 +94,8 @@ internal data class PlotPoint(val label:String,val first:Double,val second:Doubl
         val stack=maxWidth<290.dp||LocalDensity.current.fontScale>1.3f
         val metrics=listOf(
             Triple("Tasks today",tasks.count{it.done}.toString()+" / "+tasks.size,R.drawable.nav_tasks),
-            Triple("Instagram today",UsageGoals.display(usage?.get("ig")),R.drawable.studio_instagram),
-            Triple("YouTube today",UsageGoals.display(usage?.get("yt")),R.drawable.studio_youtube),
+            Triple("Reels today",videoCounts[0].count.toString()+" / "+videoCounts[0].goal,R.drawable.studio_instagram),
+            Triple("Shorts today",videoCounts[1].count.toString()+" / "+videoCounts[1].goal,R.drawable.studio_youtube),
             Triple("Focus time",focusMinutes.toString()+"m",R.drawable.nav_focus)
         )
         Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -141,7 +141,7 @@ internal data class PlotPoint(val label:String,val first:Double,val second:Doubl
             Spacer(Modifier.height(5.dp))
             Text(name,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value,style=MaterialTheme.typography.headlineSmall)
-            Text(if(name=="Tasks today")"Keep moving" else if(name=="Focus time")"Today" else "App time · estimated",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if(name=="Tasks today")"Keep moving" else if(name=="Focus time")"Today" else "Saved + manual",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
