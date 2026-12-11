@@ -19,6 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
@@ -62,7 +64,8 @@ internal object LifePermissions {
     var notifications by remember{mutableStateOf(LifePermissions.notifications(context))}
     var paymentOn by remember{mutableStateOf(paymentPrefs.getBoolean("enabled",false))}
     var reelsOn by remember{mutableStateOf(reelPrefs.getBoolean("enabled",false))}
-    var pending by remember{mutableStateOf("")}
+    var pending by rememberSaveable{mutableStateOf("")}
+    var requestedNotifications by rememberSaveable{mutableStateOf(false)}
     var error by remember{mutableStateOf("")}
     fun refresh(){
         payment=LifePermissions.payment(context);reels=LifePermissions.reels(context)
@@ -72,22 +75,26 @@ internal object LifePermissions {
         if(pending=="reels"&&reels){reelPrefs.edit().putBoolean("enabled",true).apply()}
         paymentOn=paymentPrefs.getBoolean("enabled",false)
         reelsOn=reelPrefs.getBoolean("enabled",false)
-        pending=""
+        if((pending=="payment"&&payment)||(pending=="reels"&&reels)||pending=="usage")pending=""
     }
     DisposableEffect(lifecycle){
         val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_RESUME)refresh()}
         lifecycle.addObserver(observer)
         onDispose{lifecycle.removeObserver(observer)}
     }
+    LaunchedEffect(Unit){while(true){refresh();delay(1000)}}
     val requestNotifications=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()){refresh()}
     fun open(action:String,key:String){
         pending=key;error=""
         try{context.startActivity(Intent(action))}catch(_:Exception){pending="";error="Open Android Settings to grant this access manually."}
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    val ready=listOf(payment&&paymentOn,reels&&reelsOn,usage,notifications)
+    val allReady=ready.all{it}
+    Column(Modifier.fillMaxSize().padding(horizontal=20.dp)){
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
         Icon(painterResource(R.drawable.orbit_mark),contentDescription=null,modifier=Modifier.size(54.dp),tint=MaterialTheme.colorScheme.primary)
         Text("Set up LifeOS",style=MaterialTheme.typography.headlineMedium)
-        Text("Choose the features you want to enable. Android asks you to approve each permission. You can skip and change these anytime.",style=MaterialTheme.typography.bodyMedium)
+        Text("Complete the four access checks below to start using LifeOS. Android asks you to personally approve each permission.",style=MaterialTheme.typography.bodyMedium)
         PermissionCard("Payment detection","Notification access is needed to capture supported payment-app alerts. SMS and unknown senders are ignored. Alerts remain unverified until independently matched.",payment&&paymentOn,if(payment)"Enable detection" else "Allow notification access"){
             if(payment){paymentPrefs.edit().putBoolean("enabled",true).apply();refresh()}
             else open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS,"payment")
@@ -98,16 +105,21 @@ internal object LifePermissions {
         }
         PermissionCard("Screen-time analytics","Usage access lets LifeOS calculate time spent in supported social apps.",usage,"Allow usage access"){open(Settings.ACTION_USAGE_ACCESS_SETTINGS,"usage")}
         PermissionCard("Task & bill reminders","Notification permission allows LifeOS to deliver private reminders. Reminder scheduling is configured separately in Settings.",notifications,"Allow reminders"){
-            if(Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            if(Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED&&!requestedNotifications){requestedNotifications=true;requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)}
             else{
                 try{context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName))}catch(_:Exception){error="Open app notification settings manually."}
             }
         }
         if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
         Text("No contacts, location, camera, microphone or bank credentials are required. Special access cannot be silently granted.",style=MaterialTheme.typography.bodySmall)
-        Button(onClick=onFinish,modifier=Modifier.fillMaxWidth()){Text("Continue to LifeOS")}
-        TextButton(onClick=onFinish,modifier=Modifier.fillMaxWidth()){Text("Set up later")}
-        Spacer(Modifier.height(12.dp))
+        }
+        HorizontalDivider()
+        Column(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text(ready.count{it}.toString()+" / 4 access checks ready",style=MaterialTheme.typography.labelLarge)
+            LinearProgressIndicator(progress={ready.count{it}/4f},modifier=Modifier.fillMaxWidth())
+            Button(enabled=allReady,onClick={refresh();if(LifePermissions.payment(context)&&paymentPrefs.getBoolean("enabled",false)&&LifePermissions.reels(context)&&reelPrefs.getBoolean("enabled",false)&&LifePermissions.usage(context)&&LifePermissions.notifications(context))onFinish()},modifier=Modifier.fillMaxWidth()){Text("Continue to LifeOS")}
+            if(!allReady)Text("Grant all four permissions to continue.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

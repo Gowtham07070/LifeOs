@@ -267,7 +267,7 @@ class MainActivity : FragmentActivity() {
         requestedTab=intent.getIntExtra("start_tab",0).coerceIn(0,4)
         val prefs = getSharedPreferences("appearance", MODE_PRIVATE)
         val setupPrefs=getSharedPreferences("permission_setup",MODE_PRIVATE)
-        permissionSetup=!setupPrefs.getBoolean("v26_completed",false)
+        permissionSetup=!setupPrefs.getBoolean("v27_completed",false)
         setContent {
             var palette by remember { mutableStateOf(AppPalette.entries.firstOrNull { it.name == prefs.getString("palette", null) } ?: AppPalette.OBSIDIAN) }
             var mode by remember { mutableStateOf(AppearanceMode.entries.firstOrNull { it.name == prefs.getString("mode", null) } ?: AppearanceMode.DARK) }
@@ -296,7 +296,7 @@ class MainActivity : FragmentActivity() {
                         Text("LifeOS locked",style=MaterialTheme.typography.headlineMedium)
                         Button(enabled=!authenticating,onClick={unlock()}){Text("Unlock")}
                         if(lockError.isNotBlank())Text(lockError)
-                    } else if(permissionSetup) PermissionSetup(onFinish={setupPrefs.edit().putBoolean("v26_completed",true).apply();permissionSetup=false})
+                    } else if(permissionSetup) PermissionSetup(onFinish={setupPrefs.edit().putBoolean("v27_completed",true).apply();permissionSetup=false})
                     else if(current != null) LifeScreen(current, palette, mode, requestedTab,
                         onPermissionSetup={permissionSetup=true},
                         lockEnabled=lockEnabledState,
