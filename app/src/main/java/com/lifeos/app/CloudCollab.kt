@@ -65,18 +65,24 @@ internal class CloudCollab(app:FirebaseApp,private val uid:String){
         checkUser()
         return result.documents.map{it.toTask()}
     }
-    suspend fun assign(c:CloudConnection,title:String,notes:String,due:String?){
+    suspend fun assign(c:CloudConnection,title:String,notes:String,due:String?,operationId:String=java.util.UUID.randomUUID().toString()){
         checkUser();require(title.isNotBlank()&&title.length<=200&&notes.length<=4000);if(due!=null)LocalDate.parse(due)
-        val ref=connection(c.id).collection("tasks").document()
+        val ref=connection(c.id).collection("tasks").document(operationId)
         val data=mapOf("ownerUid" to uid,"assigneeUid" to c.other(uid),"title" to title.trim(),"notes" to notes,"dueDate" to due,"state" to "ASSIGNED","revision" to 0L,"signedOffBy" to null,"signedOffAt" to null,"createdAt" to FieldValue.serverTimestamp(),"updatedAt" to FieldValue.serverTimestamp())
-        db.runTransaction{tx->tx.set(ref,data);Unit}.await()
+        db.runTransaction{tx->
+            val old=tx.get(ref)
+            if(old.exists()){check(old.getString("ownerUid")==uid && old.getString("assigneeUid")==c.other(uid) && old.getString("title")==title.trim() && old.getString("notes")==notes && old.getString("dueDate")==due)}else tx.set(ref,data)
+            Unit
+        }.await()
         checkUser()
     }
     suspend fun transition(c:CloudConnection,t:CloudTask,state:String){
         checkUser()
         val ref=connection(c.id).collection("tasks").document(t.id)
         db.runTransaction{tx->
-            val old=tx.get(ref);check(old.getLong("revision")==t.revision&&old.getString("state")==t.state){"Task changed"}
+            val old=tx.get(ref)
+            if(old.getLong("revision")==t.revision+1 && old.getString("state")==state)return@runTransaction Unit
+            check(old.getLong("revision")==t.revision&&old.getString("state")==t.state){"Task changed"}
             val change=mutableMapOf<String,Any?>("state" to state,"revision" to t.revision+1,"updatedAt" to FieldValue.serverTimestamp())
             if(state=="SUBMITTED"){change["signedOffBy"]=uid;change["signedOffAt"]=FieldValue.serverTimestamp()}
             else if(state!="COMPLETED"){change["signedOffBy"]=null;change["signedOffAt"]=null}
