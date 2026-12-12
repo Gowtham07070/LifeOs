@@ -293,6 +293,7 @@ class MainActivity : FragmentActivity() {
     val tasks by repo.tasks.collectAsStateWithLifecycle(initialValue=emptyList())
     val pending by repo.pending.collectAsStateWithLifecycle(initialValue=0)
     val accounts by repo.accounts.collectAsStateWithLifecycle(initialValue=emptyList())
+    val paymentsAwaitingReview by repo.paymentsAwaitingReview.collectAsStateWithLifecycle(initialValue=0)
     var accountId by remember { mutableStateOf<String?>(null) }
     var showAccounts by remember { mutableStateOf(false) }
     var showPlanning by remember { mutableStateOf(false) }
@@ -378,7 +379,15 @@ class MainActivity : FragmentActivity() {
                 val current=when{showAccounts->1;showPlanning->2;showBills->3;showInbox->4;showReports->5;else->0}
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalArrangement=Arrangement.spacedBy(0.dp)){
                     listOf("Ledger","Accounts","Planning","Bills","Inbox","Reports").forEachIndexed{i,label->
-                        StudioChip(selected=current==i,enabled=!busy,onClick={showAccounts=i==1;showPlanning=i==2;showBills=i==3;showInbox=i==4;showReports=i==5;showEntry=false;resetEntry()},label={Text(label)})
+                        StudioChip(selected=current==i,enabled=!busy,onClick={showAccounts=i==1;showPlanning=i==2;showBills=i==3;showInbox=i==4;showReports=i==5;showEntry=false;resetEntry()},label={Text(if(i==4&&paymentsAwaitingReview>0)"$label ($paymentsAwaitingReview)" else label)})
+                    }
+                }
+            }
+            if(paymentsAwaitingReview>0 && (tab==0 || (tab==1&&!showAccounts&&!showPlanning&&!showBills&&!showInbox&&!showReports))) item {
+                StudioCard(onClick={if(!busy){tab=1;showAccounts=false;showPlanning=false;showBills=false;showInbox=true;showReports=false;showEntry=false;resetEntry()}},modifier=Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
+                        Text(if(paymentsAwaitingReview==1)"1 detected payment is waiting for approval" else "$paymentsAwaitingReview detected payments are waiting for approval",style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary)
+                        Text("They are added to your ledger only after you approve them. Tap to open the payment inbox.",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

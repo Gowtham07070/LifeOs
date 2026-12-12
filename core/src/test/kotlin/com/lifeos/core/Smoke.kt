@@ -43,6 +43,15 @@ fun main() {
     test("different amount same reference conflict") { val a = candidate("Paid ₹500 UTR 123456789012"); val b = candidate("Paid ₹600 UTR 123456789012"); check(PaymentDeduplication.assess(b,listOf(a)) == DuplicateDecision.CONFLICT) }
     test("refund not merged with debit") { val a = candidate("Paid ₹500 UTR 123456789012"); val b = candidate("Refunded ₹500 UTR 123456789012"); check(PaymentDeduplication.assess(b,listOf(a)) == DuplicateDecision.NEW_CANDIDATE) }
     test("missing reference never auto-merged") { val a = candidate("Paid ₹500"); check(PaymentDeduplication.assess(a,listOf(a)) == DuplicateDecision.REVIEW_NO_REFERENCE) }
+    test("repeated identical amount in title and body detected once") { check(candidate("₹250.50 paid to Shop Paid ₹250.50 to Shop successfully") == PaymentCandidate(25050, PaymentDirection.DEBIT, null, true)) }
+    test("repeated amount with different grouping detected once") { check(candidate("Rs.1,500 received Rs 1500.00 received from Asha").let { it.amountPaise == 150000L && it.direction == PaymentDirection.CREDIT }) }
+    test("different amounts still reviewed") { check(parser.parse("gpay", "Paid ₹100 to Shop ₹120") == PaymentDetection.Review(PaymentReviewReason.AMOUNT_AMBIGUOUS)) }
+    test("someone paying the user is incoming") { listOf("Asha paid you ₹100", "Asha sent you ₹100.00", "₹100 received Asha paid you ₹100").forEach { check(candidate(it).direction == PaymentDirection.CREDIT) } }
+    test("user paying someone stays outgoing") { check(candidate("You paid ₹100 to Asha").direction == PaymentDirection.DEBIT) }
+    test("wallet balance as funding source detected") { check(candidate("Paid Rs.100 to Shop from Paytm Balance").let { it.amountPaise == 10000L && it.direction == PaymentDirection.DEBIT }) }
+    test("amount attached to balance reviewed") { listOf("Paid to Shop. Avl Bal ₹4,000", "Paid ₹100. Balance: Rs 900", "Paid ₹100 balance is INR 900").forEach { check(parser.parse("gpay", it) == PaymentDetection.Review(PaymentReviewReason.AMOUNT_AMBIGUOUS)) } }
+    test("paid and received from the user's side reviewed") { check(parser.parse("gpay", "Paid ₹100 and received ₹100") == PaymentDetection.Review(PaymentReviewReason.MULTIPLE_DIRECTIONS)) }
+    test("review reasons are fixed labels") { check(PaymentReviewReason.all.size == PaymentReviewReason.all.toSet().size) }
     test("empty ledger totals") { check(LedgerTotals.summarize(emptyList()) == LedgerSummary(0,0)) }
     test("exact net") { check(LedgerTotals.summarize(listOf(LedgerAmount(EntryKind.INCOME,10005),LedgerAmount(EntryKind.EXPENSE,2002))).net == 8003L) }
     test("negative net") { check(LedgerTotals.summarize(listOf(LedgerAmount(EntryKind.EXPENSE,99))).net == -99L) }

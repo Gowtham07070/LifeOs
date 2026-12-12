@@ -8,6 +8,8 @@ import com.lifeos.core.EntryKind
 import com.lifeos.core.LedgerTotals
 import com.lifeos.core.PlanningMath
 import java.util.UUID
+import kotlinx.coroutines.flow.map
+internal val awaitingReviewStatuses=setOf("PENDING","CONFLICT")
 class LifeRepository(private val db: LifeDatabase) {
     private val dao = db.dao()
     val company = CompanyRepository(db)
@@ -17,6 +19,8 @@ class LifeRepository(private val db: LifeDatabase) {
     val accounts = dao.accounts(); val transfers = dao.transfers()
     val goals=dao.goals(); val savingsMovements=dao.savingsMovements(); val budgets=dao.budgets()
     val bills=dao.bills(); val billPayments=dao.billPayments(); val detectedPayments=dao.detectedPayments()
+    /** Detected payments that are not in the ledger yet because they still wait for Approve or Reject. */
+    val paymentsAwaitingReview=detectedPayments.map{rows->rows.count{it.status in awaitingReviewStatuses}}
     val projects=dao.projects();val subtasks=dao.subtasks()
     val focusSessions=dao.focusSessions()
     private fun id() = UUID.randomUUID().toString()
@@ -124,16 +128,17 @@ class LifeRepository(private val db: LifeDatabase) {
             dao.enqueue(Outbox(this.id(),id,"PRIVATE_BILL","STOP",System.currentTimeMillis()))
         }
     }
-    suspend fun capturePayment(eventId:String,source:String,candidate:PaymentCandidate,at:Long) {
+    /** Adds a detected payment to the review inbox. Returns true only when a new inbox row was written. */
+    suspend fun capturePayment(eventId:String,source:String,candidate:PaymentCandidate,at:Long):Boolean {
         require(candidate.amountPaise in 1..LedgerTotals.MAX_ENTRY)
-        db.withTransaction{
+        return db.withTransaction{
             val ref=candidate.reference?.takeIf{it.matches(Regex("[0-9]{12}"))}
-            if(source !in paymentSources.values || candidate.direction==PaymentDirection.REFUND)return@withTransaction
+            if(source !in paymentSources.values || candidate.direction==PaymentDirection.REFUND)return@withTransaction false
             val existing=if(ref==null)emptyList() else dao.paymentsWithReference(ref)
-            if(existing.any{it.amountPaise==candidate.amountPaise&&it.direction==candidate.direction.name})return@withTransaction
+            if(existing.any{it.amountPaise==candidate.amountPaise&&it.direction==candidate.direction.name})return@withTransaction false
             val status=if(existing.isNotEmpty())"CONFLICT" else "PENDING"
             if(ref!=null&&existing.isNotEmpty())dao.flagPaymentConflict(ref)
-            dao.insertDetected(DetectedPayment(eventId,source,candidate.direction.name,candidate.amountPaise,ref,at,status))
+            dao.insertDetected(DetectedPayment(eventId,source,candidate.direction.name,candidate.amountPaise,ref,at,status))!=-1L
         }
     }
     suspend fun resolvePayment(id:String,title:String,category:String,accountId:String?,record:Boolean,evidence:com.lifeos.core.StatementEvidence?=null,manualReference:String?=null) {
