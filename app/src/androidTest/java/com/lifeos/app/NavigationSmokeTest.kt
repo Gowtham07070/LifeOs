@@ -69,7 +69,7 @@ class NavigationSmokeTest {
                     val hGap=maxOf(y.left-x.right,x.left-y.right)
                     val vGap=maxOf(y.top-x.bottom,x.top-y.bottom)
                     // Distinct actions/cards must have a positive gap on at least one axis.
-                    assertTrue("Home cards touch or overlap: "+a+" / "+b,hGap>0||vGap>0)
+                    assertTrue("Home cards touch or overlap: "+a+" "+x.toShortString()+" / "+b+" "+y.toShortString()+" on "+device.displayWidth+"x"+device.displayHeight,hGap>0||vGap>0)
                     compared++
                 }
                 if(seen.containsAll(labels)&&compared>0)return
