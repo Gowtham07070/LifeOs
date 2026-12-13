@@ -45,6 +45,7 @@ class CompanyRepository(private val db:LifeDatabase){
     private fun id()=UUID.randomUUID().toString()
     private fun name(value:String)=value.trim().also{require(it.isNotBlank()&&it.length<=100)}
     private fun amount(rupees:String)=Money.parseRupees(rupees).also{require(it<=LedgerTotals.MAX_ENTRY)}
+    private fun share(rupees:String)=Money.parseShare(rupees).also{require(it<=LedgerTotals.MAX_ENTRY)}
     private suspend fun requireMember(workspace:String,member:String){require(dao.member(member)?.workspaceId==workspace)}
     suspend fun createWorkspace(title:String){
         val row=Workspace(id(),name(title))
@@ -73,7 +74,7 @@ class CompanyRepository(private val db:LifeDatabase){
             val e=dao.expense(expenseId)?:error("Missing expense")
             require(!e.split && selected.isNotEmpty())
             selected.keys.forEach{requireMember(e.workspaceId,it)}
-            val values=SplitEngine.fixed(e.amountPaise,selected.mapValues{(_,v)->if(v.trim()=="0"||v.trim()=="0.00")0L else amount(v)})
+            val values=SplitEngine.fixed(e.amountPaise,selected.mapValues{(_,v)->share(v)})
             check(dao.markSplit(e.id)==1)
             dao.insertShares(values.map{(member,value)->CompanyShare(e.id+":"+member,e.id,member,value)})
         }

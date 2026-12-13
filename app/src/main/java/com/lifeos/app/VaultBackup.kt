@@ -63,6 +63,9 @@ class VaultBackup(private val db:LifeDatabase){
             val root=JSONObject(String(plain,Charsets.UTF_8))
             val version=root.getInt("schema")
             require(version in 8..SCHEMA){"Unsupported backup schema"}
+            // An older snapshot lacks newer tables (schema 8 has no habits). Restoring it into an empty vault is safe,
+            // but applying it during sync would delete local rows that the snapshot cannot carry, so sync refuses it.
+            require(expected==null||version==SCHEMA){"Cloud snapshot comes from an older LifeOS version; update every device before syncing"}
             val importTables=if(version==8)tables.filterNot{it in setOf("habits","habit_days")} else tables
             val data=root.getJSONObject("tables")
             require(data.keys().asSequence().toSet()==importTables.toSet())

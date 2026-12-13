@@ -136,8 +136,10 @@ class LifeRepository(private val db: LifeDatabase) {
             if(source !in paymentSources.values || candidate.direction==PaymentDirection.REFUND)return@withTransaction false
             val existing=if(ref==null)emptyList() else dao.paymentsWithReference(ref)
             if(existing.any{it.amountPaise==candidate.amountPaise&&it.direction==candidate.direction.name})return@withTransaction false
-            val status=if(existing.isNotEmpty())"CONFLICT" else "PENDING"
-            if(ref!=null&&existing.isNotEmpty())dao.flagPaymentConflict(ref)
+            // A row the user already dismissed no longer competes for this reference.
+            val competing=existing.filter{it.status!="DISMISSED"}
+            val status=if(competing.isNotEmpty())"CONFLICT" else "PENDING"
+            if(ref!=null&&competing.isNotEmpty())dao.flagPaymentConflict(ref)
             dao.insertDetected(DetectedPayment(eventId,source,candidate.direction.name,candidate.amountPaise,ref,at,status))!=-1L
         }
     }
@@ -166,6 +168,11 @@ class LifeRepository(private val db: LifeDatabase) {
             if(!approve){
                 require(row.status in setOf("PENDING","CONFLICT"))
                 check(dao.rejectPayment(id)==1)
+                // Rejecting the wrong half of a conflict leaves one candidate for the reference: it becomes approvable again.
+                row.reference?.let{ref->
+                    val remaining=dao.paymentsWithReference(ref).filter{it.status!="DISMISSED"}
+                    remaining.singleOrNull()?.takeIf{it.status=="CONFLICT"}?.let{check(dao.releasePaymentConflict(it.id)==1)}
+                }
                 return@withTransaction
             }
             require(row.status=="PENDING")

@@ -7,6 +7,9 @@ fun main() {
     test("invalid precision") { rejects { Money.parseRupees("1.001") } }
     test("negative amount") { rejects { Money.parseRupees("-1") } }
     test("zero amount") { rejects { Money.parseRupees("0") } }
+    test("zero share in any written form") { check(listOf("0","0.0","0.00"," 0 ","00.00").all { Money.parseShare(it) == 0L }) }
+    test("share keeps exact paise") { check(Money.parseShare(" 120.50 ") == 12050L) }
+    test("negative or sub-paise share rejected") { rejects { Money.parseShare("-1") }; rejects { Money.parseShare("0.001") }; rejects { Money.parseShare("") } }
     test("equal split exact") { check(SplitEngine.equal(100, listOf("c","a","b")) == mapOf("a" to 34L,"b" to 33L,"c" to 33L)) }
     test("duplicate members rejected") { rejects { SplitEngine.equal(100, listOf("a","a")) } }
     test("custom split") { check(SplitEngine.fixed(100, mapOf("a" to 60L,"b" to 40L)).size == 2) }

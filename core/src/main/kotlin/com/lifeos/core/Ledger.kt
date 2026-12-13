@@ -5,6 +5,10 @@ object Money {
     fun parseRupees(input: String): Long = BigDecimal(input.trim())
         .setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact()
         .also { require(it > 0) { "Enter a positive amount" } }
+    /** Parses one person's share of a split. Zero is allowed in any written form ("0", "0.0", " 0.00 "); negatives and sub-paise are not. */
+    fun parseShare(input: String): Long = BigDecimal(input.trim())
+        .setScale(2, RoundingMode.UNNECESSARY).movePointRight(2).longValueExact()
+        .also { require(it >= 0) { "A share cannot be negative" } }
     fun display(paise: Long): String = "₹" + BigDecimal.valueOf(paise, 2).toPlainString()
 }
 object SplitEngine {

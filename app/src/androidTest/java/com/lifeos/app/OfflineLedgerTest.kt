@@ -239,6 +239,77 @@ class OfflineLedgerTest {
         assertEquals(2,repo.expenses.first().size)
     }
 
+    @Test fun rejectingOneSideOfAConflictReleasesTheOther() = runBlocking {
+        val repo=LifeRepository(open().also{db=it})
+        val debit=com.lifeos.core.PaymentCandidate(100,com.lifeos.core.PaymentDirection.DEBIT,"123456789012",true)
+        suspend fun status(id:String)=repo.detectedPayments.first().single{it.id==id}.status
+        repo.capturePayment("conflict-a","Google Pay",debit,5)
+        repo.capturePayment("conflict-b","Google Pay",debit.copy(amountPaise=200),6)
+        assertEquals("CONFLICT",status("conflict-a"));assertEquals("CONFLICT",status("conflict-b"))
+        repo.reviewPayment("conflict-b",false)
+        assertEquals("DISMISSED",status("conflict-b"))
+        assertEquals("PENDING",status("conflict-a"))
+        repo.reviewPayment("conflict-a",true,"Groceries")
+        assertEquals("MANUAL_APPROVED",status("conflict-a"))
+        assertEquals(100L,repo.expenses.first().single().amountPaise)
+        // An approved sibling still counts: later alerts with the same reference stay blocked, even after one is rejected.
+        repo.capturePayment("conflict-c","Google Pay",debit.copy(amountPaise=300),7)
+        repo.capturePayment("conflict-d","Google Pay",debit.copy(amountPaise=400),8)
+        repo.reviewPayment("conflict-c",false)
+        assertEquals("CONFLICT",status("conflict-d"))
+        assertTrue(runCatching{repo.reviewPayment("conflict-d",true)}.isFailure)
+        assertEquals(1,repo.expenses.first().size)
+        // Three-way conflict: rejecting one of three leaves the other two blocked until only one is left.
+        val other=debit.copy(reference="555555555555")
+        repo.capturePayment("three-a","PhonePe",other,9)
+        repo.capturePayment("three-b","PhonePe",other.copy(amountPaise=200),10)
+        repo.capturePayment("three-c","PhonePe",other.copy(amountPaise=300),11)
+        repo.reviewPayment("three-a",false)
+        assertEquals("CONFLICT",status("three-b"));assertEquals("CONFLICT",status("three-c"))
+        repo.reviewPayment("three-b",false)
+        assertEquals("PENDING",status("three-c"))
+    }
+
+    @Test fun dismissedAlertDoesNotBlockALaterOneWithTheSameReference() = runBlocking {
+        val repo=LifeRepository(open().also{db=it})
+        val debit=com.lifeos.core.PaymentCandidate(100,com.lifeos.core.PaymentDirection.DEBIT,"987654321098",true)
+        assertTrue(repo.capturePayment("misread","Paytm",debit.copy(amountPaise=10),1))
+        repo.reviewPayment("misread",false)
+        assertTrue(repo.capturePayment("genuine","Paytm",debit,2))
+        assertEquals("PENDING",repo.detectedPayments.first().single{it.id=="genuine"}.status)
+        repo.reviewPayment("genuine",true,"Cab")
+        assertEquals("Cab",repo.expenses.first().single().title)
+        // The same alert arriving again is still ignored as a duplicate.
+        assertFalse(repo.capturePayment("misread-again","Paytm",debit.copy(amountPaise=10),3))
+    }
+
+    @Test fun syncRefusesOlderSnapshotThatWouldDropHabits() = runBlocking {
+        val repo=LifeRepository(open().also{db=it})
+        val password="sample-test-recovery-phrase".toCharArray()
+        repo.saveEntry(null,"Lunch","250",EntryKind.EXPENSE,"Food")
+        repo.habits.add("Read")
+        val plain=repo.backup.snapshotBytes()
+        val local=repo.backup.digest(plain)
+        val root=org.json.JSONObject(String(plain,Charsets.UTF_8));plain.fill(0)
+        val tables=root.getJSONObject("tables");tables.remove("habits");tables.remove("habit_days")
+        root.put("schema",8)
+        val older=com.lifeos.core.BackupCipher.encrypt(root.toString().toByteArray(Charsets.UTF_8),password)
+        assertTrue(runCatching{repo.backup.importSnapshot(older,password,local){true}}.isFailure)
+        assertEquals("Read",repo.habits.habits.first().single().title)
+        assertEquals("Lunch",repo.expenses.first().single().title)
+        // Restoring the same older backup into an empty vault still works.
+        val emptyName="test-"+UUID.randomUUID()+".db"
+        val empty=Room.databaseBuilder(context,LifeDatabase::class.java,emptyName)
+            .openHelperFactory(SupportOpenHelperFactory(key.copyOf()))
+            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,MIGRATION_4_5,MIGRATION_5_6,MIGRATION_6_7,MIGRATION_7_8,MIGRATION_8_9).build()
+        try{
+            val fresh=LifeRepository(empty)
+            fresh.backup.restore(older,password)
+            assertEquals("Lunch",fresh.expenses.first().single().title)
+            assertTrue(fresh.habits.habits.first().isEmpty())
+        }finally{empty.close();context.deleteDatabase(emptyName);password.fill(' ');older.fill(0)}
+    }
+
     @Test fun savingsAndBudgetsPersist() = runBlocking {
         var store=open().also{db=it}
         var repo=LifeRepository(store)
