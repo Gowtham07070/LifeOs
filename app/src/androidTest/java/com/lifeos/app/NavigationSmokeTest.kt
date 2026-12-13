@@ -53,12 +53,15 @@ class NavigationSmokeTest {
             val labels=listOf("Money","Task","Share","Habits","Reports")
             val seen=mutableSetOf<String>()
             var compared=0
+            // Home is one long scrolling item, so controls below the fold still exist with their bounds squeezed
+            // into a sliver at the edge of the list. Only compare controls that are actually on screen.
+            val minVisible=(32*context.resources.displayMetrics.density).toInt()
             repeat(8){
                 device.waitForIdle()
                 val bounds=labels.mapNotNull{label->
                     var node=device.findObject(By.text(label))
                     while(node!=null&&!node.isClickable)node=node.parent
-                    node?.visibleBounds?.takeIf{it.width()>0&&it.height()>0}?.let{label to it}
+                    node?.visibleBounds?.takeIf{it.width()>0&&it.height()>=minVisible}?.let{label to it}
                 }
                 seen.addAll(bounds.map{it.first})
                 for(i in bounds.indices)for(j in i+1 until bounds.size){
