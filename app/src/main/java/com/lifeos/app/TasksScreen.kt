@@ -61,7 +61,7 @@ import java.time.LocalDate
         Text(if(editing==null)"Create task" else "Edit task",style=MaterialTheme.typography.titleLarge)
         OutlinedTextField(title,{title=it},label={Text("Task title")},modifier=Modifier.fillMaxWidth())
         OutlinedTextField(notes,{notes=it},label={Text("Notes")},modifier=Modifier.fillMaxWidth())
-        OutlinedTextField(due,{due=it},label={Text("Deadline YYYY-MM-DD (optional)")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+        DateField("Deadline",due,{due=it},Modifier.fillMaxWidth())
         FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){listOf("LOW","NORMAL","HIGH").forEach{p->StudioChip(selected=priority==p,onClick={priority=p},label={Text(p.lowercase().replaceFirstChar{it.uppercase()})})}}
         var repeatMenu by remember{mutableStateOf(false)}
         Box{StudioSecondary(onClick={repeatMenu=true}){Text("Repeat: "+repeat)};DropdownMenu(expanded=repeatMenu,onDismissRequest={repeatMenu=false}){listOf("NONE","DAILY","WEEKLY","MONTHLY").forEach{r->DropdownMenuItem(text={Text(r)},onClick={repeat=r;repeatMenu=false})}}}

@@ -32,7 +32,7 @@ import java.time.ZoneId
             StudioCard(Modifier.weight(1f)){Column(Modifier.padding(14.dp)){Text("Net this month",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(Money.display(current.net),style=MaterialTheme.typography.headlineSmall)}}
             StudioCard(Modifier.weight(1f)){Column(Modifier.padding(14.dp)){Text("Net income ratio",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant);Text(if(current.income==0L)"—" else (100.0*current.net/current.income).toInt().toString()+"%",style=MaterialTheme.typography.headlineSmall)}}
         }
-        StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp)){Text("This month's income",style=MaterialTheme.typography.bodySmall);Text(Money.display(current.income),style=MaterialTheme.typography.titleLarge);Text("This month's expenses",style=MaterialTheme.typography.bodySmall);Text(Money.display(current.expenses),style=MaterialTheme.typography.titleLarge,color=androidx.compose.ui.graphics.Color(0xffed8796))}}
+        StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(14.dp)){Text("This month's income",style=MaterialTheme.typography.bodySmall);Text(Money.display(current.income),style=MaterialTheme.typography.titleLarge);Text("This month's expenses",style=MaterialTheme.typography.bodySmall);Text(Money.display(current.expenses),style=MaterialTheme.typography.titleLarge,color=Life.tones.goldText)}}
         val points=history.map{PlotPoint(YearMonth.parse(it.month).month.name.take(3),it.income/100.0,it.expenses/100.0)}
         val currency:(Double)->String={Money.display((it*100).toLong())}
         TrendChart("Cash flow",points,"Income","Expenses",line,currency,grid)

@@ -47,7 +47,7 @@ import kotlinx.coroutines.*
             Text("Draft task assignment",style=MaterialTheme.typography.titleLarge)
             OutlinedTextField(taskTitle,{taskTitle=it},label={Text("Task")},modifier=Modifier.fillMaxWidth())
             MemberPicker("Assign to",group,assignee,!busy){assignee=it}
-            OutlinedTextField(due,{due=it},label={Text("Due date YYYY-MM-DD (optional)")},modifier=Modifier.fillMaxWidth())
+            DateField("Due date",due,{due=it},Modifier.fillMaxWidth(),enabled=!busy)
             StudioButton(enabled=!busy&&assignee!=null&&taskTitle.isNotBlank(),onClick={assignee?.let{m->submit{repo.draftAssignment(w.id,m,taskTitle,due.trim().takeIf{it.isNotEmpty()});taskTitle="";due=""}}}){Text("Save assignment draft")}
             assignments.filter{it.workspaceId==w.id}.forEach{a->Text(a.title+" · "+person(a.memberId)+" · "+(a.dueDate?:"No deadline")+" · Not sent")}
             HorizontalDivider()

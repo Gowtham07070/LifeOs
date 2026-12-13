@@ -31,6 +31,8 @@ internal class CloudCollab(app:FirebaseApp,private val uid:String){
     private fun connection(id:String)=db.collection("connections").document(id)
     private fun requireCode(id:String){require(id.matches(Regex("[A-Za-z0-9_-]{1,128}")))}
     suspend fun myName():String?{checkUser();return profile(uid).get(Source.SERVER).await().getString("displayName").also{checkUser()}}
+    /** A connected friend's nickname, for labelling shared tasks; null if they have not set one. */
+    suspend fun displayName(other:String):String?{checkUser();requireCode(other);return profile(other).get(Source.SERVER).await().getString("displayName")?.takeIf{it.isNotBlank()}.also{checkUser()}}
     suspend fun saveProfile(name:String){
         require(name.isNotBlank()&&name.length<=80);checkUser()
         db.runTransaction{tx->tx.set(profile(uid),mapOf("uid" to uid,"displayName" to name.trim(),"updatedAt" to FieldValue.serverTimestamp()));Unit}.await()

@@ -97,7 +97,7 @@ import kotlinx.coroutines.*
             Text("Assign a task",style=MaterialTheme.typography.titleLarge)
             OutlinedTextField(title,{title=it},label={Text("Task title")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
             OutlinedTextField(notes,{notes=it},label={Text("Shared notes")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
-            OutlinedTextField(due,{due=it},label={Text("Due date YYYY-MM-DD (optional)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
+            DateField("Due date",due,{due=it},Modifier.fillMaxWidth(),enabled=!busy)
             StudioButton(enabled=!busy&&title.isNotBlank(),onClick={submit{queue.assignment(active,title,notes,due.trim().takeIf{it.isNotEmpty()});title="";notes="";due="";queued=queue.list()}}){Text("Queue assignment")}
             Text("Tasks for this connection",style=MaterialTheme.typography.titleMedium)
             tasks.forEach{t->StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(12.dp)){

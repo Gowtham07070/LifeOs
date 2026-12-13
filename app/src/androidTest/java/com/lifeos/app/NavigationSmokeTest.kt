@@ -34,7 +34,7 @@ class NavigationSmokeTest {
             assertTrue("Navigation label vertically clipped: "+tab,label.visibleBounds.height()>= (10*density).toInt())
             val bounds=button.visibleBounds
             assertTrue("Navigation item must fit screen",bounds.left>=0&&bounds.right<=device.displayWidth)
-            val expected=when(tab){"Finance"->"Ledger";"Tasks"->"Personal";"Focus"->"Focus timer";else->"Appearance"}
+            val expected=when(tab){"Finance"->"Ledger";"Tasks"->"Personal";"Focus"->"Focus timer";else->"Look"}
             assertTrue("Missing section: "+expected,device.wait(Until.hasObject(By.text(expected)),10000))
         }
         } finally { prefs.edit().putBoolean("v27_completed",previous).commit() }
@@ -50,7 +50,7 @@ class NavigationSmokeTest {
         try{
             context.startActivity(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             assertTrue(device.wait(Until.hasObject(By.text("LifeOS")),20000))
-            val labels=listOf("Add transaction","New task","Tasks today","Reels today","Shorts today","Focus time")
+            val labels=listOf("Money","Task","Share","Habits","Reports")
             val seen=mutableSetOf<String>()
             var compared=0
             repeat(8){

@@ -40,7 +40,7 @@ import java.time.LocalDate
         Row{listOf("Subscription","EMI").forEach{k->StudioChip(selected=kind==k,onClick={kind=k;interval=1},enabled=!busy,label={Text(k)},modifier=Modifier.padding(end=8.dp))}}
         OutlinedTextField(title,{title=it},label={Text("Name")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
         OutlinedTextField(amount,{amount=it},label={Text("Payment amount (₹)")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
-        OutlinedTextField(due,{due=it},label={Text("First due date (YYYY-MM-DD)")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
+        DateField("First due date",due,{due=it},Modifier.fillMaxWidth(),enabled=!busy,optional=false)
         if(kind=="EMI")OutlinedTextField(count,{count=it},label={Text("Monthly installments")},singleLine=true,enabled=!busy,modifier=Modifier.fillMaxWidth())
         else Row{listOf(1,3,12).forEach{i->StudioChip(selected=interval==i,onClick={interval=i},enabled=!busy,label={Text(if(i==1)"Monthly" else if(i==3)"Quarterly" else "Yearly")},modifier=Modifier.padding(end=4.dp))}}
         StudioButton(enabled=!busy && title.isNotBlank() && amount.isNotBlank(),onClick={submit{repo.addBill(title,kind,amount,due,interval,if(kind=="EMI")count.toInt() else null);title="";amount=""}}){Text("Save bill")}

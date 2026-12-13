@@ -42,7 +42,25 @@ private fun usageReport(context:Context):UsageReport {
     return UsageReport(true,tracked.map{(pkg,label)->UsageLine(label,rows[pkg]?.totalTimeInForeground?.coerceAtLeast(0)?:0L)}.sortedByDescending{it.millis},week)
 }
 
-@Composable internal fun FocusScreen(repo:LifeRepository){
+/** The daily focus target shown on the Home ring and the Focus page. Stored on the device only. */
+internal object FocusGoal {
+    private const val PREFS = "focus_goal"
+    private const val KEY = "minutes"
+    const val DEFAULT = 120
+    val choices = listOf(60, 90, 120, 180, 240)
+    fun minutes(context: Context): Int = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY, DEFAULT).coerceIn(15, 600)
+    fun save(context: Context, minutes: Int): Boolean {
+        require(minutes in 15..600)
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY, minutes).commit()
+    }
+}
+
+/** Minutes of finished focus sessions that started on [day]. */
+internal fun focusMinutesOn(sessions: List<FocusSession>, day: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Long =
+    sessions.filter { it.finishedAt != null && java.time.Instant.ofEpochMilli(it.startedAt).atZone(zone).toLocalDate() == day }
+        .sumOf { ((it.finishedAt ?: it.startedAt) - it.startedAt).coerceAtLeast(0) / 60000 }
+
+@Composable internal fun FocusScreen(repo:LifeRepository,initialSection:Int=0){
     val context=LocalContext.current
     val sessions by repo.focusSessions.collectAsStateWithLifecycle(initialValue=emptyList())
     val tasks by repo.tasks.collectAsStateWithLifecycle(initialValue=emptyList())
@@ -54,7 +72,8 @@ private fun usageReport(context:Context):UsageReport {
     var busy by remember{mutableStateOf(false)}
     var error by remember{mutableStateOf("")}
     var report by remember{mutableStateOf<UsageReport?>(null)}
-    var section by remember{mutableIntStateOf(0)}
+    var section by remember(initialSection){mutableIntStateOf(initialSection.coerceIn(0,3))}
+    var goal by remember{mutableIntStateOf(FocusGoal.minutes(context))}
     val scope=rememberCoroutineScope()
     fun submit(block:suspend()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:CancellationException){throw e}catch(_:Exception){error="Unable to update focus session."}finally{busy=false}}}
     fun refreshUsage(){scope.launch{try{report=withContext(Dispatchers.IO){usageReport(context)}}catch(e:CancellationException){throw e}catch(_:Exception){error="Unable to read usage statistics."}}}
@@ -79,7 +98,7 @@ private fun usageReport(context:Context):UsageReport {
             val remaining=active?.let{((it.endsAt-now).coerceAtLeast(0)+999)/1000}?:minutes*60L
             StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){
                 Text("Deep work",style=MaterialTheme.typography.titleMedium)
-                StudioTimerRing("%02d:%02d".format(remaining/60,remaining%60),if(active==null)"READY TO FOCUS" else "FOCUS IN PROGRESS",if(active==null).85f else (remaining*1000f/(active.endsAt-active.startedAt).coerceAtLeast(1)).coerceIn(0f,1f))
+                StudioTimerRing("%02d:%02d".format(remaining/60,remaining%60),if(active==null)"Ready when you are" else "Focusing",if(active==null).85f else (remaining*1000f/(active.endsAt-active.startedAt).coerceAtLeast(1)).coerceIn(0f,1f))
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(15,25,50).forEach{m->StudioChip(selected=minutes==m,onClick={minutes=m},enabled=active==null,label={Text("$m min")})}}
                 if(active==null){
                     Box{StudioSecondary(onClick={menu=true}){Text(tasks.firstOrNull{it.id==taskId}?.title?:"No linked task")};DropdownMenu(expanded=menu,onDismissRequest={menu=false}){DropdownMenuItem(text={Text("No linked task")},onClick={taskId=null;menu=false});tasks.filter{!it.done}.forEach{t->DropdownMenuItem(text={Text(t.title)},onClick={taskId=t.id;menu=false})}}}
@@ -89,16 +108,29 @@ private fun usageReport(context:Context):UsageReport {
                     StudioButton(enabled=!busy,onClick={submit{repo.stopFocus(active.id)}}){Text("End session")}
                 }
             }}
+            val today=focusMinutesOn(sessions,LocalDate.now())
+            StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text("Today",style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f))
+                    Text("$today of $goal min",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                StudioProgress(today.toFloat()/goal,tone=Tone.GOLD)
+                if(today>=goal)Text("Daily focus goal reached.",style=MaterialTheme.typography.bodySmall,color=Life.tones.winText)
+                Text("Daily goal",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    FocusGoal.choices.forEach{m->StudioChip(selected=goal==m,onClick={if(FocusGoal.save(context,m))goal=m else error="Unable to save the focus goal."},label={Text(if(m%60==0)"${m/60} h" else "${m/60} h ${m%60} min")})}
+                }
+            }}
             StudioSection("Session history")
             StudioCard(Modifier.fillMaxWidth()){Column(Modifier.padding(horizontal=14.dp,vertical=5.dp)){
                 val completed=sessions.filter{it.status!="RUNNING"}.take(30)
                 if(completed.isEmpty())Text("No focus sessions yet.",modifier=Modifier.padding(vertical=9.dp),style=MaterialTheme.typography.bodySmall)
                 completed.forEachIndexed{i,s->
                     if(i>0)HorizontalDivider(color=MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.15f))
-                    StudioRow(tasks.firstOrNull{it.id==s.taskId}?.title?:"Personal focus",s.status,((s.finishedAt?:s.startedAt)-s.startedAt).coerceAtLeast(0).div(60000).toString()+"m",R.drawable.nav_focus)
+                    StudioRow(tasks.firstOrNull{it.id==s.taskId}?.title?:"Personal focus",s.status.lowercase().replaceFirstChar{it.uppercase()},((s.finishedAt?:s.startedAt)-s.startedAt).coerceAtLeast(0).div(60000).toString()+"m",R.drawable.nav_focus,tone=Tone.GOLD)
                 }
             }}
-            TrendChart("Weekly focus time",(6 downTo 0).map{offset->val day=LocalDate.now().minusDays(offset.toLong());PlotPoint(day.dayOfWeek.name.take(3),sessions.filter{it.finishedAt!=null&&java.time.Instant.ofEpochMilli(it.startedAt).atZone(ZoneId.systemDefault()).toLocalDate()==day}.sumOf{((it.finishedAt?:it.startedAt)-it.startedAt).coerceAtLeast(0)/60000}.toDouble())},"Focus minutes",line=true,format={it.toLong().toString()+" min"})
+            TrendChart("Weekly focus time",(6 downTo 0).map{offset->val day=LocalDate.now().minusDays(offset.toLong());PlotPoint(day.dayOfWeek.name.take(3),focusMinutesOn(sessions,day).toDouble())},"Focus minutes",line=true,format={it.toLong().toString()+" min"})
         }else if(section==1){
             Text("Today's estimated app use",style=MaterialTheme.typography.titleLarge)
             Text("Read on demand from Android usage access. Only listed social apps are displayed; no raw events are saved or uploaded. This is total app time, not a reel count.",style=MaterialTheme.typography.bodySmall)
