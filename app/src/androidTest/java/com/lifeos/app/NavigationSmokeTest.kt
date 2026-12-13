@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import org.junit.Assert.*
@@ -57,23 +58,25 @@ class NavigationSmokeTest {
             val minVisible=(32*context.resources.displayMetrics.density).toInt()
             repeat(8){
                 device.waitForIdle()
-                fun read()=labels.mapNotNull{label->
+                // A node can be recycled while it scrolls away; an empty read just means "not settled yet".
+                fun read()=try{labels.mapNotNull{label->
                     var node=device.findObject(By.text(label))
                     while(node!=null&&!node.isClickable)node=node.parent
                     node?.visibleBounds?.takeIf{it.width()>0&&it.height()>=minVisible}?.let{label to it}
-                }
+                }}catch(_:StaleObjectException){null}
                 // A swipe leaves the list gliding after waitForIdle returns; labels read mid-glide come from
                 // different scroll positions and look like they overlap. Read until two passes agree.
                 var bounds=read()
                 for(attempt in 0 until 12){
                     Thread.sleep(250)
                     val again=read()
-                    if(again==bounds)break
+                    if(again!=null&&again==bounds)break
                     bounds=again
                 }
-                seen.addAll(bounds.map{it.first})
-                for(i in bounds.indices)for(j in i+1 until bounds.size){
-                    val (a,x)=bounds[i];val (b,y)=bounds[j]
+                val settled=bounds ?: emptyList()
+                seen.addAll(settled.map{it.first})
+                for(i in settled.indices)for(j in i+1 until settled.size){
+                    val (a,x)=settled[i];val (b,y)=settled[j]
                     val hGap=maxOf(y.left-x.right,x.left-y.right)
                     val vGap=maxOf(y.top-x.bottom,x.top-y.bottom)
                     // Distinct actions/cards must have a positive gap on at least one axis.
