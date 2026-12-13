@@ -19,6 +19,7 @@ internal class CloudCompany(app:FirebaseApp,private val uid:String){
     private fun membership(id:String,member:String)=db.collection("company_memberships").document(id+"~"+member)
     private fun now()=FieldValue.serverTimestamp()
     private fun amount(value:String)=Money.parseRupees(value).also{require(it<=LedgerTotals.MAX_ENTRY)}
+    private fun share(value:String)=Money.parseShare(value).also{require(it<=LedgerTotals.MAX_ENTRY)}
     private fun DocumentSnapshot.toMember()=OnlineMember(id,getString("companyId")!!,getString("ownerUid")!!,getString("memberUid")!!,getString("status")!!)
     private fun DocumentSnapshot.toCompany()=OnlineCompany(id,getString("name")!!,getString("ownerUid")!!)
     private fun slot(who:String?,amount:Long=0,paid:Long=0)=mapOf("uid" to who,"amount" to amount,"paid" to paid)
@@ -66,7 +67,7 @@ internal class CloudCompany(app:FirebaseApp,private val uid:String){
         verify();require(e.payer==uid&&!e.split&&codes.size in 1..4&&codes.distinct().size==codes.size&&codes.all{it.matches(Regex("[A-Za-z0-9_-]{1,128}"))})
         val values=if(fixed==null)SplitEngine.equal(e.amount,codes)else{
             require(fixed.size==codes.size)
-            SplitEngine.fixed(e.amount,codes.zip(fixed.map{if(it=="0"||it=="0.00")0L else amount(it)}).toMap())
+            SplitEngine.fixed(e.amount,codes.zip(fixed.map{share(it)}).toMap())
         }
         val data=mutableMapOf<String,Any>("split" to true,"updatedAt" to now())
         for(i in 1..4){val person=codes.getOrNull(i-1);data["s"+i]=slot(person,values[person]?:0)}
