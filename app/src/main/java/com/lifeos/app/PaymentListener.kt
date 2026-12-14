@@ -62,7 +62,7 @@ class PaymentListener:NotificationListenerService(){
         scope.launch{
             if(!detectionEnabled())return@launch
             val outcome=try{
-                if((application as LifeOSApplication).repository.capturePayment(eventId,label,candidate,sbn.postTime))PaymentOutcome.ADDED else PaymentOutcome.ALREADY_IN_INBOX
+                if((application as LifeOSApplication).repository.capturePayment(eventId,label,candidate,sbn.postTime,PaymentCaptureSettings.autoRecord(this@PaymentListener)))PaymentOutcome.ADDED else PaymentOutcome.ALREADY_IN_INBOX
             }catch(e:CancellationException){throw e}catch(_:Exception){PaymentOutcome.SAVE_FAILED /* Do not log sensitive notification data. */}
             PaymentDiagnostics.outcome(this@PaymentListener,outcome)
         }

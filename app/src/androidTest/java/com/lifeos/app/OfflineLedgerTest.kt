@@ -283,6 +283,95 @@ class OfflineLedgerTest {
         assertFalse(repo.capturePayment("misread-again","Paytm",debit.copy(amountPaise=10),3))
     }
 
+    @Test fun capturedPaymentIsInTheLedgerUntilApprovedOrRejected() = runBlocking {
+        val repo=LifeRepository(open().also{db=it})
+        suspend fun row(id:String)=repo.detectedPayments.first().single{it.id==id}
+        val debit=com.lifeos.core.PaymentCandidate(25000,com.lifeos.core.PaymentDirection.DEBIT,"111122223333",true)
+        assertTrue(repo.capturePayment("auto-1","Google Pay",debit,1_000,autoRecord=true))
+        assertEquals("CAPTURED",row("auto-1").status)
+        val entry=repo.expenses.first().single()
+        assertEquals(entry.id,row("auto-1").ledgerId)
+        assertEquals("Google Pay payment",entry.title);assertEquals(25000L,entry.amountPaise);assertEquals("EXPENSE",entry.kind);assertEquals(1_000L,entry.createdAt)
+        assertEquals(1,repo.paymentsAwaitingReview.first())
+        assertEquals(1,repo.pending.first())
+        // The same alert again, under another event id, is still recorded once.
+        assertFalse(repo.capturePayment("auto-1-again","Google Pay",debit,1_500,autoRecord=true))
+        assertEquals(1,repo.expenses.first().size)
+        repo.reviewPayment("auto-1",true,"Lunch")
+        assertEquals("MANUAL_APPROVED",row("auto-1").status)
+        assertEquals(entry.id,row("auto-1").ledgerId)
+        assertEquals("Lunch",repo.expenses.first().single().title)
+        assertEquals(0,repo.paymentsAwaitingReview.first())
+        assertTrue(runCatching{repo.reviewPayment("auto-1",true)}.isFailure)
+        assertTrue(runCatching{repo.reviewPayment("auto-1",false)}.isFailure)
+        // Incoming money is recorded as income; Reject takes it back out of the ledger, even after an edit there.
+        val credit=com.lifeos.core.PaymentCandidate(50000,com.lifeos.core.PaymentDirection.CREDIT,null,true)
+        assertTrue(repo.capturePayment("auto-2","PhonePe",credit,2_000_000,autoRecord=true))
+        val income=repo.expenses.first().single{it.kind=="INCOME"}
+        assertEquals("PhonePe receipt",income.title)
+        repo.saveEntry(income,"Refund from Asha","500",EntryKind.INCOME,"Other")
+        repo.reviewPayment("auto-2",false)
+        assertEquals("DISMISSED",row("auto-2").status);assertNull(row("auto-2").ledgerId)
+        assertEquals(listOf("Lunch"),repo.expenses.first().map{it.title})
+        // Outbox: create, title change, create, edit, delete.
+        assertEquals(5,repo.pending.first())
+    }
+
+    @Test fun captureWithoutAutoRecordStillWaitsOutsideTheLedger() = runBlocking {
+        val repo=LifeRepository(open().also{db=it})
+        val debit=com.lifeos.core.PaymentCandidate(100,com.lifeos.core.PaymentDirection.DEBIT,null,true)
+        assertTrue(repo.capturePayment("manual","Paytm",debit,1,autoRecord=false))
+        assertEquals("PENDING",repo.detectedPayments.first().single().status)
+        assertTrue(repo.expenses.first().isEmpty())
+    }
+
+    @Test fun unreferencedRepeatWithinTenMinutesWaitsForReview() = runBlocking {
+        val repo=LifeRepository(open().also{db=it})
+        suspend fun status(id:String)=repo.detectedPayments.first().single{it.id==id}.status
+        val minute=60_000L;val start=1_000_000_000L
+        val tea=com.lifeos.core.PaymentCandidate(2000,com.lifeos.core.PaymentDirection.DEBIT,null,true)
+        assertTrue(repo.capturePayment("tea-1","Google Pay",tea,start,autoRecord=true))
+        assertEquals("CAPTURED",status("tea-1"))
+        // Same app, amount and direction five minutes later: possibly the same alert re-posted, so it is not recorded.
+        assertTrue(repo.capturePayment("tea-2","Google Pay",tea,start+5*minute,autoRecord=true))
+        assertEquals("PENDING",status("tea-2"))
+        assertEquals(1,repo.expenses.first().size)
+        // A different amount, another app or a later time is a separate payment.
+        assertTrue(repo.capturePayment("snack","Google Pay",tea.copy(amountPaise=3000),start+6*minute,autoRecord=true))
+        assertTrue(repo.capturePayment("tea-phonepe","PhonePe",tea,start+6*minute,autoRecord=true))
+        assertTrue(repo.capturePayment("tea-later","Google Pay",tea,start+30*minute,autoRecord=true))
+        assertEquals("CAPTURED",status("snack"));assertEquals("CAPTURED",status("tea-phonepe"));assertEquals("CAPTURED",status("tea-later"))
+        assertEquals(4,repo.expenses.first().size)
+        // The held repeat can still be approved into the ledger.
+        repo.reviewPayment("tea-2",true)
+        assertEquals(5,repo.expenses.first().size)
+    }
+
+    @Test fun referenceClashIsNotRecordedAndRejectingTheCapturedOneReleasesIt() = runBlocking {
+        val repo=LifeRepository(open().also{db=it})
+        suspend fun status(id:String)=repo.detectedPayments.first().single{it.id==id}.status
+        val debit=com.lifeos.core.PaymentCandidate(100,com.lifeos.core.PaymentDirection.DEBIT,"444455556666",true)
+        repo.capturePayment("first","Google Pay",debit,1,autoRecord=true)
+        repo.capturePayment("second","Google Pay",debit.copy(amountPaise=900),2,autoRecord=true)
+        assertEquals("CAPTURED",status("first"));assertEquals("CONFLICT",status("second"))
+        assertEquals(listOf(100L),repo.expenses.first().map{it.amountPaise})
+        repo.reviewPayment("first",false)
+        assertTrue(repo.expenses.first().isEmpty())
+        assertEquals("PENDING",status("second"))
+        repo.reviewPayment("second",true)
+        assertEquals(listOf(900L),repo.expenses.first().map{it.amountPaise})
+    }
+
+    @Test fun deletingACapturedEntryFromTheLedgerClearsItsReview() = runBlocking {
+        val repo=LifeRepository(open().also{db=it})
+        val debit=com.lifeos.core.PaymentCandidate(100,com.lifeos.core.PaymentDirection.DEBIT,"777788889999",true)
+        repo.capturePayment("gone","Paytm",debit,1,autoRecord=true)
+        repo.removeEntry(repo.expenses.first().single())
+        val row=repo.detectedPayments.first().single()
+        assertEquals("DISMISSED",row.status);assertNull(row.ledgerId)
+        assertEquals(0,repo.paymentsAwaitingReview.first())
+    }
+
     @Test fun syncRefusesOlderSnapshotThatWouldDropHabits() = runBlocking {
         val repo=LifeRepository(open().also{db=it})
         val password="sample-test-recovery-phrase".toCharArray()

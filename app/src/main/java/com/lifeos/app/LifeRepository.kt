@@ -9,7 +9,10 @@ import com.lifeos.core.LedgerTotals
 import com.lifeos.core.PlanningMath
 import java.util.UUID
 import kotlinx.coroutines.flow.map
-internal val awaitingReviewStatuses=setOf("PENDING","CONFLICT")
+/** Inbox rows that still need the owner's decision. CAPTURED rows are already in the ledger; Approve keeps them, Reject removes them. */
+internal val awaitingReviewStatuses=setOf("PENDING","CONFLICT","CAPTURED")
+/** An alert without a transaction reference that repeats an amount from the same app within this window goes to review instead of the ledger. */
+internal const val UNREFERENCED_REPEAT_WINDOW_MS=10*60*1000L
 class LifeRepository(private val db: LifeDatabase) {
     private val dao = db.dao()
     val company = CompanyRepository(db)
@@ -43,6 +46,8 @@ class LifeRepository(private val db: LifeDatabase) {
     suspend fun removeEntry(entry: Expense) {
         db.withTransaction {
             check(dao.deleteExpense(entry.id,entry.revision) == 1)
+            // A captured payment whose entry is deleted from the ledger no longer waits for review.
+            dao.dismissCapturedFor(entry.id)
             dao.enqueue(Outbox(id(),entry.id,"PRIVATE_LEDGER","DELETE",System.currentTimeMillis(),entry.revision+1))
         }
     }
@@ -128,8 +133,12 @@ class LifeRepository(private val db: LifeDatabase) {
             dao.enqueue(Outbox(this.id(),id,"PRIVATE_BILL","STOP",System.currentTimeMillis()))
         }
     }
-    /** Adds a detected payment to the review inbox. Returns true only when a new inbox row was written. */
-    suspend fun capturePayment(eventId:String,source:String,candidate:PaymentCandidate,at:Long):Boolean {
+    /**
+     * Stores a detected payment. Returns true only when a new inbox row was written.
+     * With [autoRecord], a clear alert goes straight into the ledger as CAPTURED and waits for Approve or Reject;
+     * a reference clash or a possible repeat of an alert without a reference still waits in the inbox, outside the ledger.
+     */
+    suspend fun capturePayment(eventId:String,source:String,candidate:PaymentCandidate,at:Long,autoRecord:Boolean=false):Boolean {
         require(candidate.amountPaise in 1..LedgerTotals.MAX_ENTRY)
         return db.withTransaction{
             val ref=candidate.reference?.takeIf{it.matches(Regex("[0-9]{12}"))}
@@ -138,9 +147,19 @@ class LifeRepository(private val db: LifeDatabase) {
             if(existing.any{it.amountPaise==candidate.amountPaise&&it.direction==candidate.direction.name})return@withTransaction false
             // A row the user already dismissed no longer competes for this reference.
             val competing=existing.filter{it.status!="DISMISSED"}
-            val status=if(competing.isNotEmpty())"CONFLICT" else "PENDING"
-            if(ref!=null&&competing.isNotEmpty())dao.flagPaymentConflict(ref)
-            dao.insertDetected(DetectedPayment(eventId,source,candidate.direction.name,candidate.amountPaise,ref,at,status))!=-1L
+            val conflict=competing.isNotEmpty()
+            if(ref!=null&&conflict)dao.flagPaymentConflict(ref)
+            // Some apps re-post or update an alert, which changes its event id; without a reference that could count one payment twice.
+            val possibleRepeat=ref==null&&dao.similarUnreferenced(source,candidate.direction.name,candidate.amountPaise,at-UNREFERENCED_REPEAT_WINDOW_MS,at+UNREFERENCED_REPEAT_WINDOW_MS)>0
+            if(autoRecord&&!conflict&&!possibleRepeat){
+                val kind=if(candidate.direction==PaymentDirection.DEBIT)EntryKind.EXPENSE else EntryKind.INCOME
+                val entry=Expense(this.id(),defaultPaymentTitle(source,kind),candidate.amountPaise,at,kind.name,"Other",accountId=null)
+                if(dao.insertDetected(DetectedPayment(eventId,source,candidate.direction.name,candidate.amountPaise,ref,at,"CAPTURED",entry.id))==-1L)return@withTransaction false
+                dao.insertExpense(entry)
+                dao.enqueue(Outbox(this.id(),entry.id,"PRIVATE_LEDGER","CREATE",System.currentTimeMillis()))
+                return@withTransaction true
+            }
+            dao.insertDetected(DetectedPayment(eventId,source,candidate.direction.name,candidate.amountPaise,ref,at,if(conflict)"CONFLICT" else "PENDING"))!=-1L
         }
     }
     suspend fun resolvePayment(id:String,title:String,category:String,accountId:String?,record:Boolean,evidence:com.lifeos.core.StatementEvidence?=null,manualReference:String?=null) {
@@ -165,14 +184,30 @@ class LifeRepository(private val db: LifeDatabase) {
         require(note.trim().length<=200)
         db.withTransaction{
             val row=dao.detected(id)?:error("Payment missing")
+            if(row.status=="CAPTURED"){
+                val entry=row.ledgerId?.let{dao.ledgerEntry(it)}
+                if(!approve){
+                    if(entry!=null){
+                        check(dao.deleteExpense(entry.id,entry.revision)==1)
+                        dao.enqueue(Outbox(this.id(),entry.id,"PRIVATE_LEDGER","DELETE",System.currentTimeMillis(),entry.revision+1))
+                    }
+                    check(dao.rejectCaptured(id)==1)
+                    releaseLastConflict(row.reference)
+                    return@withTransaction
+                }
+                checkNotNull(entry){"Ledger entry missing"}
+                val title=note.trim()
+                if(title.isNotEmpty()&&title!=entry.title){
+                    check(dao.updateExpense(entry.id,entry.revision,title,entry.amountPaise,entry.kind,entry.category,entry.accountId)==1)
+                    dao.enqueue(Outbox(this.id(),entry.id,"PRIVATE_LEDGER","UPDATE",System.currentTimeMillis(),entry.revision+1))
+                }
+                check(dao.approveCaptured(id)==1)
+                return@withTransaction
+            }
             if(!approve){
                 require(row.status in setOf("PENDING","CONFLICT"))
                 check(dao.rejectPayment(id)==1)
-                // Rejecting the wrong half of a conflict leaves one candidate for the reference: it becomes approvable again.
-                row.reference?.let{ref->
-                    val remaining=dao.paymentsWithReference(ref).filter{it.status!="DISMISSED"}
-                    remaining.singleOrNull()?.takeIf{it.status=="CONFLICT"}?.let{check(dao.releasePaymentConflict(it.id)==1)}
-                }
+                releaseLastConflict(row.reference)
                 return@withTransaction
             }
             require(row.status=="PENDING")
@@ -181,11 +216,34 @@ class LifeRepository(private val db: LifeDatabase) {
             require(row.direction in setOf(PaymentDirection.DEBIT.name,PaymentDirection.CREDIT.name))
             row.reference?.let{ref->require(dao.paymentsWithReference(ref).all{it.id==row.id||it.status=="DISMISSED"})}
             val kind=if(row.direction=="DEBIT")EntryKind.EXPENSE else EntryKind.INCOME
-            val title=note.trim().ifBlank{row.source+(if(kind==EntryKind.EXPENSE)" payment" else " receipt")}
+            val title=note.trim().ifBlank{defaultPaymentTitle(row.source,kind)}
             val entry=Expense(this.id(),title,row.amountPaise,row.detectedAt,kind.name,"Other",accountId=null)
             dao.insertExpense(entry)
             check(dao.resolveDetected(id,"MANUAL_APPROVED",entry.id)==1)
             dao.enqueue(Outbox(this.id(),entry.id,"PRIVATE_LEDGER","CREATE",System.currentTimeMillis()))
+        }
+    }
+    /** Rejecting the wrong half of a conflict leaves one candidate for the reference: it becomes approvable again. Call inside a transaction. */
+    private suspend fun releaseLastConflict(reference:String?){
+        if(reference==null)return
+        val remaining=dao.paymentsWithReference(reference).filter{it.status!="DISMISSED"}
+        remaining.singleOrNull()?.takeIf{it.status=="CONFLICT"}?.let{check(dao.releasePaymentConflict(it.id)==1)}
+    }
+    private fun defaultPaymentTitle(source:String,kind:EntryKind)=source+(if(kind==EntryKind.EXPENSE)" payment" else " receipt")
+    /**
+     * Turns one calendar occurrence into a task due on its day, with its time and place in the notes.
+     * Returns false when that occurrence was already added, so a second tap adds nothing.
+     */
+    suspend fun addTaskFromCalendar(item:com.lifeos.core.CalendarItem,zone:java.time.ZoneId,time:java.time.format.DateTimeFormatter):Boolean{
+        val taskId=com.lifeos.core.CalendarAgenda.taskId(item)
+        val title=com.lifeos.core.CalendarAgenda.cleanTitle(item.title)
+        val notes=com.lifeos.core.CalendarAgenda.taskNotes(item,zone,time).take(4000)
+        val due=com.lifeos.core.CalendarAgenda.day(item,zone).toString()
+        return db.withTransaction{
+            if(dao.task(taskId)!=null)return@withTransaction false
+            dao.insertTask(Task(taskId,title,priority="NORMAL",dueDate=due,notes=notes,repeatRule="NONE",projectId=null))
+            dao.enqueue(Outbox(id(),taskId,"PRIVATE_TASK","CREATE",System.currentTimeMillis()))
+            true
         }
     }
     suspend fun addProject(title:String){

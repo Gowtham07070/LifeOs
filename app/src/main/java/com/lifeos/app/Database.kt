@@ -75,6 +75,11 @@ interface LifeDao {
     @Query("UPDATE payment_inbox SET status='RECORDED', ledgerId=:ledgerId, reference=:reference WHERE id=:id AND status='PENDING'") suspend fun recordDetectedWithReference(id:String,ledgerId:String,reference:String):Int
     @Query("UPDATE payment_inbox SET status='DISMISSED', ledgerId=NULL WHERE id=:id AND status IN ('PENDING','CONFLICT')") suspend fun rejectPayment(id:String):Int
     @Query("UPDATE payment_inbox SET status='PENDING' WHERE id=:id AND status='CONFLICT'") suspend fun releasePaymentConflict(id:String):Int
+    @Query("SELECT COUNT(*) FROM payment_inbox WHERE reference IS NULL AND source=:source AND direction=:direction AND amountPaise=:amount AND status!='DISMISSED' AND detectedAt BETWEEN :from AND :to") suspend fun similarUnreferenced(source:String,direction:String,amount:Long,from:Long,to:Long):Int
+    @Query("UPDATE payment_inbox SET status='MANUAL_APPROVED' WHERE id=:id AND status='CAPTURED'") suspend fun approveCaptured(id:String):Int
+    @Query("UPDATE payment_inbox SET status='DISMISSED', ledgerId=NULL WHERE id=:id AND status='CAPTURED'") suspend fun rejectCaptured(id:String):Int
+    @Query("UPDATE payment_inbox SET status='DISMISSED', ledgerId=NULL WHERE ledgerId=:ledgerId AND status='CAPTURED'") suspend fun dismissCapturedFor(ledgerId:String):Int
+    @Query("SELECT * FROM expenses WHERE id=:id") suspend fun ledgerEntry(id:String):Expense?
     @Query("UPDATE payment_inbox SET status=:status, ledgerId=:ledgerId WHERE id=:id AND status='PENDING'") suspend fun resolveDetected(id:String,status:String,ledgerId:String?):Int
     @Insert suspend fun insertExpense(expense: Expense)
     @Query("UPDATE expenses SET title=:title, amountPaise=:amount, kind=:kind, category=:category, accountId=:accountId, revision=revision+1 WHERE id=:id AND revision=:revision")

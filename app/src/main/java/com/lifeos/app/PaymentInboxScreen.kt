@@ -62,7 +62,7 @@ private val TimeLabel = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
     val zone=remember{ZoneId.systemDefault()}
     val today=LocalDate.now(zone)
     val pending=rows.filter{it.status in awaitingReviewStatuses}
-    val approvable=pending.filter{it.status=="PENDING"&&it.direction in setOf("DEBIT","CREDIT")}
+    val approvable=pending.filter{it.status in setOf("PENDING","CAPTURED")&&it.direction in setOf("DEBIT","CREDIT")}
     val history=rows.filterNot{it.status in awaitingReviewStatuses}
     val approvedToday=history.filter{it.status in setOf("MANUAL_APPROVED","RECORDED")&&Instant.ofEpochMilli(it.detectedAt).atZone(zone).toLocalDate()==today}
 

@@ -9,6 +9,57 @@ fun main() {
     test("zero amount") { rejects { Money.parseRupees("0") } }
     test("zero share in any written form") { check(listOf("0","0.0","0.00"," 0 ","00.00").all { Money.parseShare(it) == 0L }) }
     test("share keeps exact paise") { check(Money.parseShare(" 120.50 ") == 12050L) }
+    run {
+        val ist = java.time.ZoneId.of("Asia/Kolkata")
+        val utc = java.time.ZoneOffset.UTC
+        fun at(text: String) = java.time.LocalDateTime.parse(text).atZone(ist).toInstant().toEpochMilli()
+        fun utcDay(text: String) = java.time.LocalDate.parse(text).atStartOfDay(utc).toInstant().toEpochMilli()
+        test("calendar window is today plus seven days in the person's zone") {
+            val (from, until) = CalendarAgenda.window(at("2026-12-14T23:30"), ist)
+            check(from == at("2026-12-14T00:00") && until == at("2026-12-21T00:00"))
+            rejects { CalendarAgenda.window(0, ist, 0) }
+        }
+        test("calendar titles and places are cleaned and capped") {
+            check(CalendarAgenda.cleanTitle("  Team\n  sync ") == "Team sync")
+            check(CalendarAgenda.cleanTitle(null) == CalendarAgenda.UNTITLED && CalendarAgenda.cleanTitle("   ") == CalendarAgenda.UNTITLED)
+            check(CalendarAgenda.cleanTitle("x".repeat(500)).length == CalendarAgenda.MAX_TITLE)
+            check(CalendarAgenda.cleanLocation(null) == "")
+        }
+        test("all-day events keep their date in any zone") {
+            val holiday = CalendarItem(1, utcDay("2026-12-25"), utcDay("2026-12-26"), "Holiday", true, "", 1)
+            check(CalendarAgenda.day(holiday, ist) == java.time.LocalDate.parse("2026-12-25"))
+            check(CalendarAgenda.day(holiday, java.time.ZoneId.of("America/Los_Angeles")) == java.time.LocalDate.parse("2026-12-25"))
+        }
+        test("agenda groups by day, all-day first, then by time") {
+            val (from, until) = CalendarAgenda.window(at("2026-12-14T09:00"), ist)
+            val items = listOf(
+                CalendarItem(3, at("2026-12-15T15:00"), at("2026-12-15T16:00"), "Review", false, "", 1),
+                CalendarItem(2, at("2026-12-15T10:00"), at("2026-12-15T11:00"), "Standup", false, "Office", 1),
+                CalendarItem(4, utcDay("2026-12-15"), utcDay("2026-12-16"), "Leave", true, "", 2),
+                CalendarItem(2, at("2026-12-15T10:00"), at("2026-12-15T11:00"), "Standup", false, "Office", 1),
+                CalendarItem(5, at("2026-12-13T10:00"), at("2026-12-13T11:00"), "Yesterday", false, "", 1),
+                CalendarItem(6, at("2026-12-21T10:00"), at("2026-12-21T11:00"), "Next week", false, "", 1),
+                CalendarItem(7, at("2026-12-13T22:00"), at("2026-12-14T02:00"), "Late night", false, "", 1),
+                CalendarItem(8, at("2026-12-16T10:00"), at("2026-12-16T09:00"), "Broken", false, "", 1),
+            )
+            val agenda = CalendarAgenda.agenda(items, from, until, ist)
+            check(agenda.keys.toList() == listOf(java.time.LocalDate.parse("2026-12-14"), java.time.LocalDate.parse("2026-12-15")))
+            check(agenda.getValue(java.time.LocalDate.parse("2026-12-15")).map { it.title } == listOf("Leave", "Standup", "Review"))
+            check(agenda.getValue(java.time.LocalDate.parse("2026-12-14")).single().title == "Late night")
+            rejects { CalendarAgenda.agenda(items, until, from, ist) }
+        }
+        test("calendar task id is stable per occurrence") {
+            val a = CalendarItem(9, at("2026-12-15T10:00"), at("2026-12-15T11:00"), "Gym", false, "", 1)
+            check(CalendarAgenda.taskId(a) == CalendarAgenda.taskId(a.copy(title = "Renamed")))
+            check(CalendarAgenda.taskId(a) != CalendarAgenda.taskId(a.copy(begin = at("2026-12-22T10:00"))))
+        }
+        test("calendar task notes show time and place") {
+            val time = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+            val meet = CalendarItem(10, at("2026-12-15T10:00"), at("2026-12-15T11:30"), "Vendor call", false, "Koramangala", 1)
+            check(CalendarAgenda.taskNotes(meet, ist, time) == "From your calendar: 10:00 to 11:30\nKoramangala")
+            check(CalendarAgenda.taskNotes(meet.copy(allDay = true, location = ""), ist, time) == "From your calendar: All day")
+        }
+    }
     test("negative or sub-paise share rejected") { rejects { Money.parseShare("-1") }; rejects { Money.parseShare("0.001") }; rejects { Money.parseShare("") } }
     test("equal split exact") { check(SplitEngine.equal(100, listOf("c","a","b")) == mapOf("a" to 34L,"b" to 33L,"c" to 33L)) }
     test("duplicate members rejected") { rejects { SplitEngine.equal(100, listOf("a","a")) } }
