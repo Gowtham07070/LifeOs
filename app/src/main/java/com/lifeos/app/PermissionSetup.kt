@@ -77,7 +77,7 @@ internal object LifePermissions {
     val allReady=ready.all{it}
     Column(Modifier.fillMaxSize().padding(horizontal=20.dp)){
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical=16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
-        Icon(painterResource(R.drawable.orbit_mark),contentDescription=null,modifier=Modifier.size(54.dp),tint=MaterialTheme.colorScheme.primary)
+        Icon(painterResource(R.drawable.sunrise_mark),contentDescription=null,modifier=Modifier.size(54.dp),tint=MaterialTheme.colorScheme.primary)
         Text("Set up LifeOS",style=MaterialTheme.typography.headlineMedium)
         Text("Complete the three access checks below. LifeOS does not use accessibility services or screen overlays.",style=MaterialTheme.typography.bodyMedium)
         PermissionCard("Payment detection","Notification access is needed to capture supported payment-app alerts. SMS and unknown senders are ignored. Alerts require your approval before recording.",payment&&paymentOn,if(payment)"Enable detection" else "Allow notification access"){

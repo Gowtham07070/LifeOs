@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sunrise brand mark for use inside the app (top bar, lock and setup screens). Single colour: tint it at the call site. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="62"
+    android:viewportHeight="62">
+    <group
+        android:translateX="-23"
+        android:translateY="-23.5">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M34,60 A20,20 0 0 1 74,60 Z" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M26,60 A28,28 0 0 1 82,60"
+            android:strokeAlpha="0.6"
+            android:strokeColor="#FF000000"
+            android:strokeLineCap="round"
+            android:strokeWidth="5" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M30,68 H78"
+            android:strokeColor="#FF000000"
+            android:strokeLineCap="round"
+            android:strokeWidth="5" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M41,77 H67"
+            android:strokeAlpha="0.45"
+            android:strokeColor="#FF000000"
+            android:strokeLineCap="round"
+            android:strokeWidth="5" />
+    </group>
+</vector>

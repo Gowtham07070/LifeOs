@@ -146,7 +146,7 @@ class MainActivity : FragmentActivity() {
 
 @Composable private fun LockedScreen(authenticating: Boolean, error: String, onUnlock: () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp),verticalArrangement=Arrangement.spacedBy(14.dp,Alignment.CenterVertically),horizontalAlignment=Alignment.CenterHorizontally){
-        Icon(painterResource(R.drawable.orbit_mark),contentDescription=null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(48.dp))
+        Icon(painterResource(R.drawable.sunrise_mark),contentDescription=null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(48.dp))
         Text("LifeOS locked",style=MaterialTheme.typography.headlineMedium)
         Text("Unlock with your phone's screen lock.",style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
         StudioButton(enabled=!authenticating,onClick=onUnlock){Text("Unlock")}
@@ -320,7 +320,7 @@ class MainActivity : FragmentActivity() {
 @Composable private fun TopBar(onBell: () -> Unit) {
     Surface(color=MaterialTheme.colorScheme.background){
         Row(Modifier.fillMaxWidth().padding(start=18.dp,end=12.dp,top=8.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically){
-            Icon(painterResource(R.drawable.orbit_mark),contentDescription=null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(30.dp))
+            Icon(painterResource(R.drawable.sunrise_mark),contentDescription=null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(30.dp))
             Spacer(Modifier.width(9.dp))
             Text("LifeOS",style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f))
             IconButton(onClick=onBell,modifier=Modifier.size(48.dp)){

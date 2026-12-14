@@ -1,1 +1,5 @@
-<resources><color name="launcher_background">#111110</color></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sunrise violet, the background layer of the app icon. -->
+    <color name="launcher_background">#5A48B0</color>
+</resources>
